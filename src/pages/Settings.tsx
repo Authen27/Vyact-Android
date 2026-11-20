@@ -19,6 +19,7 @@ import { buildBackup } from '../lib/backup';
 import { analyticsState, setAnalyticsAllowed, type AnalyticsState } from '../lib/analyticsConsent';
 import { setAnalyticsUser } from '../lib/analytics';
 import PushNotifications from '../components/settings/PushNotifications';
+import SmsDetectionCard from '../components/settings/SmsDetectionCard'; // ANDROID-OVERLAY — renders nothing outside the SMS sideload build
 import { POLICY_VERSION } from './Privacy';
 import { formatPolicyDate } from '../lib/policyVersion';
 import Chip from '../components/ui/Chip';
@@ -603,6 +604,7 @@ export default function Settings() {
               </div>
             </div>
           </SettingRow>
+          <SmsDetectionCard /> {/* ANDROID-OVERLAY */}
         </SettingsGroup>
 
         {/* ── Data & security (board E · .set-group grouped list) ── */}
