@@ -15,6 +15,10 @@ The Capacitor fork that wraps the upstream web app (private `Authen27/Vyact`, `r
 - **Versions:** `android-version.json` is the versionName; **versionCode is chosen by the owner** per release (workflow
   input) and must exceed the last Play upload (Play Console → Releases overview). Never guess it. Toolchain pins live only
   in `android-toolchain.json`.
+- **Back (0.7):** `NativeBackHandler` (mounted at the router root) is the one place Back is decided: close the top layer
+  (it sends Escape, so every new sheet, menu or dialog must close on Escape) → one step back → Home → on Home, hand Back
+  to Android (predictive back-to-home). Never add another `backButton` listener; Pip's panel keeps its own and the
+  handler stands aside while it is open. Deep links reach forms too (`NativeNavBridge` is also mounted in App's form branch).
 - **Docs:** `ANDROID-BUILD-RULES.md` (R1–R5, permanent) · `ANDROID-PUSH-SETUP.md` (push) · `PLAY-STORE.md` (store).
 
 ## Hard rules
