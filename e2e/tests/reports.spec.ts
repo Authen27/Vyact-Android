@@ -71,7 +71,7 @@ test.describe('§12 RPT-FC · Reports', () => {
     await page.waitForURL('**/reports');
     await page.getByLabel('Date range').selectOption('this-month');
 
-    const chartWindow = page.getByText('Chart window:', { exact: false });
+    const chartWindow = page.getByTestId('chart-window');   // v10.148.0: "{range} · grouped by {period}"
     const trendPanel = page.locator('.panel').filter({ has: page.getByRole('heading', { name: 'Income vs Expenses Trend', exact: true }) }).first();
     const rail = page.getByRole('tablist', { name: 'Report period' });
 
@@ -86,7 +86,7 @@ test.describe('§12 RPT-FC · Reports', () => {
     for (const period of periods) {
       await rail.getByRole('tab', { name: period.tab }).click();
       await expect(rail.getByRole('tab', { name: period.tab })).toHaveAttribute('aria-selected', 'true');
-      await expect(chartWindow).toContainText(`Grouped by ${period.tab.toLowerCase()}`);
+      await expect(chartWindow).toContainText(`grouped by ${period.tab.toLowerCase()}`);
       await expect(page.getByText(`Avg ${period.title} net`)).toBeVisible();
       await expect(trendPanel).toContainText(period.title);
     }
@@ -113,7 +113,7 @@ test.describe('§12 RPT-FC · Reports', () => {
     test('RPT-FC-003 · donut breakdown matches summed expense category totals', async ({ page }) => {
       await page.goto('/reports');
       await page.waitForURL('**/reports');
-      const breakdown = page.locator('.panel').filter({ has: page.getByRole('heading', { name: 'Category Breakdown', exact: true }) }).first();
+      const breakdown = page.locator('.panel').filter({ has: page.getByRole('heading', { name: 'Category breakdown', exact: true }) }).first();
 
       await expect(breakdown).toContainText('Food & Dining');
       await expect(breakdown).toContainText('Travel');

@@ -66,35 +66,35 @@ function ConnectBody({ onClose }: { onClose: () => void }) {
         <span className="w-8 h-8 rounded-full flex items-center justify-center flex-shrink-0" style={{ background: `${WA_GREEN}22`, color: WA_GREEN }}>
           <WhatsAppIcon size={18} />
         </span>
-        <h2 className="font-display text-lg font-semibold text-ink">WhatsApp</h2>
+        <h2 className="font-display text-title font-semibold text-ink">WhatsApp</h2>
       </div>
 
-      {flow.phase === 'loading' && <p className="text-sm text-ink-dim py-6">Checking your WhatsApp connection…</p>}
+      {flow.phase === 'loading' && <p className="text-body text-ink-dim py-6">Checking your WhatsApp connection…</p>}
 
       {flow.phase === 'unlinked' && (
         <form onSubmit={e => { e.preventDefault(); void flow.sendCode(); }} className="space-y-4">
           <div>
-            <h3 className="text-[0.95rem] font-semibold text-ink">Connect your number</h3>
-            <p className="text-sm text-ink-mid mt-1 leading-relaxed">
+            <h3 className="text-lead font-semibold text-ink">Connect your number</h3>
+            <p className="text-body text-ink-mid mt-1 leading-relaxed">
               Chat with Pip on WhatsApp: log what you spend, and ask about your money. We&apos;ll send a one-time code to verify your number.
             </p>
           </div>
           <label className="block">
-            <span className="block text-[0.8rem] font-medium text-ink mb-1.5">WhatsApp number</span>
+            <span className="block text-small font-medium text-ink mb-1.5">WhatsApp number</span>
             <Input value={flow.phone} onChange={e => flow.setPhone(e.target.value)} inputMode="tel" autoComplete="tel"
               placeholder="+1 234 567 8900" aria-describedby="wa-number-hint" />
-            <span id="wa-number-hint" className="block text-[0.74rem] text-ink-dim mt-1.5">Include your country code, e.g. +1 for the US, +44 for the UK.</span>
+            <span id="wa-number-hint" className="block text-meta text-ink-dim mt-1.5">Include your country code, e.g. +1 for the US, +44 for the UK.</span>
           </label>
           {households.length > 1 && (
             <label className="block">
-              <span className="block text-[0.8rem] font-medium text-ink mb-1.5">Household</span>
+              <span className="block text-small font-medium text-ink mb-1.5">Household</span>
               <Select value={flow.householdId} onChange={e => flow.setHouseholdId(e.target.value)}>
                 {households.map(h => <option key={h.id} value={h.id}>{h.name}</option>)}
               </Select>
             </label>
           )}
           <button type="submit" disabled={flow.busy || digits.length < 8}
-            className="w-full min-h-[46px] inline-flex items-center justify-center gap-2 rounded-r2 text-sm font-semibold transition-colors disabled:cursor-not-allowed"
+            className="w-full min-h-[46px] inline-flex items-center justify-center gap-2 rounded-r2 text-body font-semibold transition-colors disabled:cursor-not-allowed"
             style={digits.length >= 8 && !flow.busy
               ? { background: WA_GREEN, color: '#0b141a' }
               : { background: 'var(--sunken)', color: 'var(--ff-ink-3)' }}>
@@ -106,18 +106,18 @@ function ConnectBody({ onClose }: { onClose: () => void }) {
       {flow.phase === 'code-sent' && (
         <form onSubmit={e => { e.preventDefault(); void flow.verifyCode(); }} className="space-y-4">
           <div>
-            <h3 className="text-[0.95rem] font-semibold text-ink">Enter your code</h3>
-            <p className="text-sm text-ink-mid mt-1">We sent a 6-digit code to <strong className="text-ink">{flow.phone}</strong> on WhatsApp.</p>
+            <h3 className="text-lead font-semibold text-ink">Enter your code</h3>
+            <p className="text-body text-ink-mid mt-1">We sent a 6-digit code to <strong className="text-ink">{flow.phone}</strong> on WhatsApp.</p>
           </div>
           <Input value={flow.code} onChange={e => flow.setCode(e.target.value.replace(/\D/g, ''))} inputMode="numeric"
             autoComplete="one-time-code" maxLength={6} placeholder="••••••" aria-label="Verification code"
-            className="tracking-[0.5em] text-center text-lg" />
+            className="tracking-[0.5em] text-center text-lead" />
           <button type="submit" disabled={flow.busy || flow.code.length < 4}
-            className="w-full min-h-[46px] inline-flex items-center justify-center gap-2 rounded-r2 text-sm font-semibold disabled:cursor-not-allowed"
+            className="w-full min-h-[46px] inline-flex items-center justify-center gap-2 rounded-r2 text-body font-semibold disabled:cursor-not-allowed"
             style={flow.code.length >= 4 && !flow.busy ? { background: WA_GREEN, color: '#0b141a' } : { background: 'var(--sunken)', color: 'var(--ff-ink-3)' }}>
             {flow.busy ? 'Verifying…' : 'Verify and connect'}
           </button>
-          <div className="flex items-center justify-between text-[0.8rem]">
+          <div className="flex items-center justify-between text-small">
             <button type="button" onClick={flow.editNumber} className="inline-flex items-center gap-1 text-ink-mid hover:text-ink min-h-[40px]">
               <ArrowLeft size={14} aria-hidden /> Use a different number
             </button>
@@ -134,18 +134,18 @@ function ConnectBody({ onClose }: { onClose: () => void }) {
           <div className="flex items-start gap-3 rounded-r2 px-3.5 py-3" style={{ background: `${WA_GREEN}14`, border: `1px solid ${WA_GREEN}40` }}>
             <span className="w-7 h-7 rounded-full flex items-center justify-center flex-shrink-0" style={{ background: WA_GREEN, color: '#0b141a' }}><Check size={16} aria-hidden /></span>
             <div className="min-w-0">
-              <div className="text-sm font-semibold text-ink">Connected</div>
-              <div className="text-[0.82rem] text-ink-mid">+{flow.linkedPhone} · {householdName(flow.linkedHouseholdId)}</div>
+              <div className="text-body font-semibold text-ink">Connected</div>
+              <div className="text-small text-ink-mid">+{flow.linkedPhone} · {householdName(flow.linkedHouseholdId)}</div>
             </div>
           </div>
-          <p className="text-sm text-ink-mid leading-relaxed">
+          <p className="text-body text-ink-mid leading-relaxed">
             Message Pip on WhatsApp to log money, like <span className="text-ink">&quot;850 groceries&quot;</span> or <span className="text-ink">&quot;+5000 salary&quot;</span>.
           </p>
           {readsEnabled !== null && (
             <label className="flex items-start justify-between gap-3 rounded-r2 px-3.5 py-3 cursor-pointer" style={{ background: 'var(--sunken)' }}>
               <span>
-                <span className="block text-sm text-ink">Let Pip answer my questions on WhatsApp</span>
-                <span className="block text-[0.76rem] text-ink-dim mt-0.5">Answers can show figures on your phone&apos;s lock screen, so this is off until you turn it on.</span>
+                <span className="block text-body text-ink">Let Pip answer my questions on WhatsApp</span>
+                <span className="block text-meta text-ink-dim mt-0.5">Answers can show figures on your phone&apos;s lock screen, so this is off until you turn it on.</span>
               </span>
               <input type="checkbox" className="accent-coral mt-1 flex-shrink-0" checked={readsEnabled} disabled={savingReads}
                 onChange={e => void toggleReads(e.target.checked)} />
@@ -153,12 +153,12 @@ function ConnectBody({ onClose }: { onClose: () => void }) {
           )}
           <a href={whatsappChatLink('Hi Pip')} target="_blank" rel="noopener noreferrer"
             onClick={() => track('whatsapp_chat_opened', { surface: 'ask' })}
-            className="w-full min-h-[46px] inline-flex items-center justify-center gap-2 rounded-r2 text-sm font-semibold"
+            className="w-full min-h-[46px] inline-flex items-center justify-center gap-2 rounded-r2 text-body font-semibold"
             style={{ background: WA_GREEN, color: '#0b141a' }}>
             <WhatsAppIcon size={17} /> Open WhatsApp
           </a>
-          <Link to="/settings" onClick={onClose} className="flex items-center justify-center gap-1.5 text-[0.8rem] text-ink-dim hover:text-ink min-h-[40px]">
-            <SettingsIcon size={13} aria-hidden /> Messages, alerts and unlinking in Settings
+          <Link to="/settings" onClick={onClose} className="flex items-center justify-center gap-1.5 text-small text-ink-dim hover:text-ink min-h-[40px]">
+            <SettingsIcon size={14} aria-hidden /> Messages, alerts and unlinking in Settings
           </Link>
         </div>
       )}

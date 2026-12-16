@@ -19,7 +19,8 @@ import { Select } from '../ui/Input';
 import { Pick } from './ReconcileSheet';
 import { useStore } from '../../store';
 import { fmt } from '../../lib/format';
-import { hasDependencies, moveDestinations } from '../../lib/accountsView';
+import { archiveBlockedByBalance, hasDependencies, moveDestinations } from '../../lib/accountsView';
+import { computeAccountBalance } from '../../lib/accountBalance';
 import type { Account, AccountDependencies } from '../../types';
 
 interface Props {
@@ -43,6 +44,8 @@ export default function DeleteAccountSheet({ account, open, onClose, onDone }: P
   const moveAccountAndDelete     = useStore(s => s.moveAccountAndDelete);
   const upsertAccount            = useStore(s => s.upsertAccount);
   const toast                    = useStore(s => s.toast);
+  const transactions             = useStore(s => s.transactions);
+  const rates                    = useStore(s => s.rates);
 
   const [deps, setDeps]       = useState<AccountDependencies | null>(null);
   const [loadError, setError] = useState<string | null>(null);
@@ -74,7 +77,10 @@ export default function DeleteAccountSheet({ account, open, onClose, onDone }: P
   const recordingLoans = deps?.loans ?? [];
   const loansBlockArchive = recordingLoans.length > 0;
   const loanNames = recordingLoans.map(l => l.name).join(', ');
-  const effectiveChoice = loansBlockArchive ? 'move' : choice;
+  // v10.133.0 (Q5, FE-MNY-12): an account archives at zero; one that holds money (or owes) moves its history instead.
+  const balanceBlock = archiveBlockedByBalance(account, computeAccountBalance(account, transactions, baseCurrency, rates), baseCurrency);
+  const archiveBlocked = loansBlockArchive || !!balanceBlock;
+  const effectiveChoice = archiveBlocked ? 'move' : choice;
 
   async function run(action: () => Promise<void>) {
     setBusy(true);
@@ -119,7 +125,7 @@ export default function DeleteAccountSheet({ account, open, onClose, onDone }: P
     footer = (
       <div className="flex gap-2 items-center">
         <button type="button" disabled aria-disabled="true"
-          className="h-[46px] px-4 rounded-r2 font-semibold text-[0.86rem] cursor-not-allowed"
+          className="h-[46px] px-4 rounded-r2 font-semibold text-body cursor-not-allowed"
           style={{ background: 'var(--sunken)', boxShadow: 'var(--neu-inset)', color: 'var(--ff-ink-4, hsl(var(--ink) / 0.4))' }}
           title="Permanent delete unlocks once nothing is tagged to this account">
           Delete · blocked
@@ -142,13 +148,13 @@ export default function DeleteAccountSheet({ account, open, onClose, onDone }: P
 
   return (
     <HalfSheet open={open} onClose={onClose} title={account.name} footer={footer} size={attached ? 'xl' : 'md'}>
-      <p className="text-[0.84rem] text-ink-dim -mt-1 mb-4">Delete permanently</p>
+      <p className="text-body text-ink-dim -mt-1 mb-4">Delete permanently</p>
 
       {!deps && !loadError && (
-        <p className="text-[0.84rem] text-ink-dim py-6 text-center" role="status">Checking what refers to this account…</p>
+        <p className="text-body text-ink-dim py-6 text-center" role="status">Checking what refers to this account…</p>
       )}
       {loadError && (
-        <p className="text-[0.84rem] py-4" role="alert" style={{ color: 'var(--crit-text)' }}>
+        <p className="text-body py-4" role="alert" style={{ color: 'var(--crit-text)' }}>
           Couldn&apos;t check this account&apos;s history: {loadError}. Nothing was deleted.
         </p>
       )}
@@ -157,12 +163,12 @@ export default function DeleteAccountSheet({ account, open, onClose, onDone }: P
         <>
           <div className="rounded-r3 px-[17px] py-4 mb-4" style={{
             background: 'var(--canvas)',
-            boxShadow: 'var(--neu), 0 0 0 1.5px color-mix(in srgb, hsl(var(--sage)) 40%, transparent)',
+            boxShadow: 'var(--neu), 0 0 0 1.5px color-mix(in srgb, hsl(var(--sage)) 30%, transparent)',
           }}>
-            <span className="inline-block font-mono text-[8.5px] tracking-[0.11em] uppercase px-2 py-[3px] rounded-md mb-2.5" style={{
-              background: 'color-mix(in srgb, hsl(var(--sage)) 18%, transparent)', color: 'var(--good-text)',
+            <span className="inline-block font-mono text-caption tracking-[0.11em] uppercase px-2 py-[3px] rounded-r2 mb-2.5" style={{
+              background: 'color-mix(in srgb, hsl(var(--sage)) 16%, transparent)', color: 'var(--good-text)',
             }}>Nothing attached</span>
-            <p className="text-[0.84rem] text-ink-mid leading-snug">
+            <p className="text-body text-ink-mid leading-snug">
               No transactions, no recurring rules, no open splits. Nothing else in Vyact refers to this
               {account.kind === 'credit_card' ? ' card' : ' account'}, so deleting it changes no number anywhere.
             </p>
@@ -175,14 +181,14 @@ export default function DeleteAccountSheet({ account, open, onClose, onDone }: P
         <div className="grid gap-5 sm:grid-cols-2 sm:gap-[26px]">
           <div className="sm:col-span-2 rounded-r3 px-[17px] py-4" style={{
             background: 'color-mix(in srgb, hsl(var(--terra)) 9%, var(--canvas))',
-            boxShadow: 'inset 0 0 0 1.5px color-mix(in srgb, hsl(var(--terra)) 40%, transparent)',
+            boxShadow: 'inset 0 0 0 1.5px color-mix(in srgb, hsl(var(--terra)) 30%, transparent)',
           }}>
             <div className="flex items-center gap-2 mb-2">
-              <span className="w-5 h-5 rounded-md flex items-center justify-center text-white text-[12px] font-bold flex-shrink-0"
+              <span className="w-5 h-5 rounded-r2 flex items-center justify-center text-white text-meta font-bold flex-shrink-0"
                 style={{ background: 'hsl(var(--terra))' }} aria-hidden>!</span>
-              <span className="font-bold text-[0.92rem] text-ink">This account has history</span>
+              <span className="font-bold text-body text-ink">This account has history</span>
             </div>
-            <p className="text-[0.82rem] text-ink-mid leading-relaxed">
+            <p className="text-small text-ink-mid leading-relaxed">
               {tx.count > 0 && (
                 <>
                   <strong className="num">{plural(tx.count, 'transaction')}</strong> {tx.count === 1 ? 'is' : 'are'} tagged
@@ -201,7 +207,7 @@ export default function DeleteAccountSheet({ account, open, onClose, onDone }: P
           </div>
 
           <div>
-            <div className="font-mono text-[8.5px] tracking-[0.14em] uppercase text-ink-dim mb-2">What&apos;s attached</div>
+            <div className="font-mono text-caption tracking-[0.14em] uppercase text-ink-dim mb-2">What&apos;s attached</div>
             <div className="rounded-r2 px-4 py-2" style={{ background: 'var(--well-bg)', boxShadow: 'var(--well-shadow)', border: '1px solid var(--well-border)' }}>
               {named.map(g => (
                 <Row key={g.label} label={`${g.label} · ${plural(g.count, 'entry', 'entries')}`} value={fmt(g.total, baseCurrency)} />
@@ -211,21 +217,21 @@ export default function DeleteAccountSheet({ account, open, onClose, onDone }: P
                 <Row label={`🔁 Recurring: ${deps.recurring.map(r => r.label).join(', ')}`} value={plural(deps.recurring.length, 'rule')} />
               )}
               {deps.openSplits.length > 0 && <Row warn label="⇄ Split · not settled" value={plural(deps.openSplits.length, 'split')} />}
-              {loansBlockArchive && <Row label={`Loan EMIs: ${loanNames}`} value={plural(recordingLoans.length, 'loan')} />}
+              {loansBlockArchive && <Row label={`Loan payments: ${loanNames}`} value={plural(recordingLoans.length, 'loan')} />}
             </div>
             {splitsBlockMove && (
-              <p className="text-[0.76rem] text-ink-dim mt-2 leading-snug">
+              <p className="text-meta text-ink-dim mt-2 leading-snug">
                 The unsettled split is the one thing that can&apos;t be moved automatically — settle or cancel it first.
               </p>
             )}
           </div>
 
           <div>
-            <div className="font-mono text-[8.5px] tracking-[0.14em] uppercase text-ink-dim mb-2">What should happen to them?</div>
+            <div className="font-mono text-caption tracking-[0.14em] uppercase text-ink-dim mb-2">What should happen to them?</div>
             <div className="flex flex-col gap-2.5 mb-3" role="radiogroup" aria-label="What should happen to this account's history">
               <Pick on={effectiveChoice === 'archive'} onSelect={() => setChoice('archive')} title="Archive instead"
-                badge={loansBlockArchive ? undefined : 'recommended'} disabled={loansBlockArchive}>
-                {loansBlockArchive
+                badge={archiveBlocked ? undefined : 'recommended'} disabled={archiveBlocked}>
+                {balanceBlock && !loansBlockArchive ? balanceBlock : loansBlockArchive
                   ? `${loanNames} would stop recording ${recordingLoans.length === 1 ? 'its' : 'their'} EMIs. Change ${recordingLoans.length === 1 ? 'its' : 'their'} paying account in Debts first, or move this account's history (the ${recordingLoans.length === 1 ? 'loan moves' : 'loans move'} with it).`
                   : <>All {plural(tx.count, 'transaction')} stay where they are, history intact. The account leaves your list and
                     stops appearing in Add Transaction.</>}
@@ -254,7 +260,7 @@ export default function DeleteAccountSheet({ account, open, onClose, onDone }: P
 
 function Row({ label, value, warn }: { label: string; value: string; warn?: boolean }) {
   return (
-    <div className="flex items-center gap-2.5 py-2 text-[0.8rem] border-b border-line last:border-b-0"
+    <div className="flex items-center gap-2.5 py-2 text-small border-b border-line last:border-b-0"
       style={warn ? { color: 'var(--warn-text)' } : undefined}>
       <span className="flex-1 min-w-0 truncate text-ink-mid" style={warn ? { color: 'inherit' } : undefined}>{label}</span>
       <span className="num font-semibold text-ink flex-shrink-0" style={warn ? { color: 'inherit' } : undefined}>{value}</span>
@@ -264,8 +270,8 @@ function Row({ label, value, warn }: { label: string; value: string; warn?: bool
 
 function Advice({ children }: { children: React.ReactNode }) {
   return (
-    <p className="rounded-r2 px-[13px] py-[11px] text-[0.74rem] leading-relaxed text-ink-mid"
-      style={{ background: 'color-mix(in srgb, hsl(var(--denim)) 14%, transparent)' }}>
+    <p className="rounded-r2 px-[13px] py-[11px] text-meta leading-relaxed text-ink-mid"
+      style={{ background: 'color-mix(in srgb, hsl(var(--denim)) 10%, transparent)' }}>
       {children}
     </p>
   );

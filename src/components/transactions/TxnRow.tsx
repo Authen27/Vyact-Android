@@ -1,22 +1,39 @@
-import { ArrowRightLeft, TrendingUp, Users, Pencil } from 'lucide-react';
+import { useRef } from 'react';
+import { ArrowRightLeft, TrendingUp, Users, ChevronRight, Check } from 'lucide-react';
+import { motion, type PanInfo } from 'framer-motion';
+import { confirmAndDeleteTxn, swipeDeletable, wasJustSaved } from '../../lib/txnDelete';
+import { haptic, tapHaptic } from '../../lib/haptics';
 import type { Transaction } from '../../types';
 import { useStore } from '../../store';
 import { getCat } from '../../constants';
 import { formatDate, formatTime } from '../../lib/format';
 import { txnAccountLabel } from '../../lib/accounts';
 import { isLoanPrincipalRow } from '../../lib/calculations';
-import { PAYMENT_MODE_LABEL } from '../../lib/accountsView';
 import Badge from '../ui/Badge';
 import Money from '../ui/Money';
 import EstimatedTag from '../ui/EstimatedTag';
+import InitialAvatar from '../ui/InitialAvatar';
 
 interface Props {
   txn: Transaction;
   showActions?: boolean;
   onEdit?: (t: Transaction) => void;
+  /** v10.148.0 (Part B) — false when the row sits under a day header that already says the date. */
+  dateShown?: boolean;
+  /** v10.149.0 (interaction audit #5) — the list is in Select mode: a tap ticks the row instead of opening it. */
+  selecting?: boolean;
+  selected?: boolean;
+  /** Undefined: this row cannot be selected (a split, a loan payment, a bill's entry, a planned row). */
+  onToggleSelect?: (t: Transaction) => void;
+  /** Phones: holding a row for half a second starts Select mode with it ticked. */
+  onLongPress?: (t: Transaction) => void;
 }
 
-export default function TxnRow({ txn: t, showActions = false, onEdit }: Props) {
+export default function TxnRow({ txn: t, showActions = false, onEdit, dateShown = true, selecting = false, selected = false, onToggleSelect, onLongPress }: Props) {
+  const pressTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const pressStart = useRef<{ x: number; y: number } | null>(null);
+  const longPressed = useRef(false);
+  const endPress = () => { if (pressTimer.current) clearTimeout(pressTimer.current); pressTimer.current = null; pressStart.current = null; };
   const members = useStore(s => s.members);
   const dateFormat = useStore(s => s.profile.dateFormat || 'us');
   const baseCurrency = useStore(s => s.profile.baseCurrency);
@@ -43,7 +60,7 @@ export default function TxnRow({ txn: t, showActions = false, onEdit }: Props) {
   const amtCls= t.type === 'income'  ? 'text-olive'
               : isInv               ? 'text-honey'
               : isXfer              ? 'text-denim'
-              :                       'text-terra';
+              :                       'text-ink';   // v10.149.0: expenses in ink; the "−" carries it, red means "off"
 
   const amount = isSplit ? t.split!.yourShare : t.amount;
 
@@ -57,76 +74,132 @@ export default function TxnRow({ txn: t, showActions = false, onEdit }: Props) {
   // that vanishes on the primary surface is not an honesty marker.
   const unconfirmed = t.confidence !== undefined && t.confidence !== 'confirmed';
   const clickable = showActions && onEdit;
+  // v10.148.0 (motion spec E) — a row just saved washes in for 1.2 s; on a phone a row swipes: right to edit, left
+  // to delete (a split or a loan payment opens its editor instead). Past 30% of the width it acts, with a light
+  // haptic; otherwise it springs back. The press darkens the row (80 ms), release over 180 ms.
+  const fresh = wasJustSaved(t.id);
+  const phone = typeof window !== 'undefined' && window.matchMedia?.('(max-width: 639px)').matches;
+  const swipe = clickable && phone && !selecting;
+  const onSwipeEnd = (_: unknown, info: PanInfo) => {
+    const width = (typeof window !== 'undefined' ? window.innerWidth : 390);
+    if (Math.abs(info.offset.x) < width * 0.3) return;
+    tapHaptic();
+    if (info.offset.x > 0 || !swipeDeletable(t)) onEdit!(t);
+    else void confirmAndDeleteTxn(t);
+  };
 
-  return (
+  const selectable = selecting && !!onToggleSelect;
+  const act = () => {
+    if (longPressed.current) { longPressed.current = false; return; }   // the click that ends a long press
+    if (selecting) { if (onToggleSelect) onToggleSelect(t); return; }
+    onEdit?.(t);
+  };
+  const longPress = phone && clickable && !selecting && onLongPress && onToggleSelect ? {
+    onPointerDown: (e: React.PointerEvent) => {
+      if (e.pointerType !== 'touch') return;
+      pressStart.current = { x: e.clientX, y: e.clientY };
+      pressTimer.current = setTimeout(() => { longPressed.current = true; haptic('tap'); onLongPress(t); endPress(); }, 500);
+    },
+    onPointerMove: (e: React.PointerEvent) => {
+      const s0 = pressStart.current;
+      if (s0 && Math.hypot(e.clientX - s0.x, e.clientY - s0.y) > 8) endPress();
+    },
+    onPointerUp: endPress, onPointerCancel: endPress,
+  } : {};
+  const row = (
     <div
       data-testid="txn-row"
-      role={clickable ? 'button' : undefined}
-      tabIndex={clickable ? 0 : undefined}
-      onClick={clickable ? () => onEdit!(t) : undefined}
-      onKeyDown={clickable ? (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onEdit!(t); } } : undefined}
-      className={`group relative flex items-center gap-2.5 px-4 py-2.5 border-b border-line last:border-b-0 hover:bg-coral-tint/40 transition-colors ${clickable ? 'cursor-pointer' : ''} ${wrapperBg}`}
+      data-selected={selecting ? String(selected) : undefined}
+      role={selecting ? (selectable ? 'checkbox' : undefined) : clickable ? 'button' : undefined}
+      aria-checked={selectable ? selected : undefined}
+      aria-disabled={selecting && !selectable ? true : undefined}
+      tabIndex={(selecting ? selectable : clickable) ? 0 : undefined}
+      onClick={selecting ? (selectable ? act : undefined) : clickable ? act : undefined}
+      onKeyDown={(selecting ? selectable : clickable) ? (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); act(); } } : undefined}
+      {...longPress}
+      className={`group relative flex items-center gap-2.5 px-4 py-2.5 border-b border-line last:border-b-0 hover:bg-coral-tint/40 transition-colors ${(selecting ? selectable : clickable) ? 'cursor-pointer row-press' : ''} ${selecting && !selectable ? 'opacity-50' : ''} ${selected ? 'bg-coral-tint/50' : ''} ${fresh ? 'row-wash' : ''} ${wrapperBg}`}
     >
+      {selecting && (
+        <span aria-hidden className="w-[22px] h-[22px] rounded-full flex items-center justify-center flex-shrink-0"
+          style={selected ? { background: 'var(--accent)', color: 'var(--accent-ink)' } : { boxShadow: 'inset 0 0 0 1.5px var(--ff-ink-3)', opacity: selectable ? 1 : 0.35 }}>
+          {selected && <Check size={14} className="icon-strong" />}
+        </span>
+      )}
       {/* Board B M1 — the row leads with the tinted category tile (34px,
           neu-sm). The payment-method chip no longer occupies the gutter; the
           account remains visible in the edit sheet and via filters. Transfer/
           investment rows get their type glyph on a denim tint. */}
       <div
-        className="w-[34px] h-[34px] rounded-r2 flex items-center justify-center text-base flex-shrink-0"
+        className="w-[34px] h-[34px] rounded-r2 flex items-center justify-center text-lead flex-shrink-0"
         style={{
           background: (isXfer || isInv)
-            ? 'color-mix(in srgb, hsl(var(--denim)) 15%, transparent)'
-            : `color-mix(in srgb, ${cat.color || 'hsl(var(--denim))'} 15%, transparent)`,
+            ? 'color-mix(in srgb, hsl(var(--denim)) 16%, transparent)'
+            : `color-mix(in srgb, ${cat.color || 'hsl(var(--denim))'} 16%, transparent)`,
           boxShadow: 'var(--neu-sm)',
         }}
       >
         {isXfer ? '🔄' : isInv ? '📈' : cat.icon}
       </div>
       <div className="flex-1 min-w-0">
-        <div className="text-[0.84rem] font-semibold text-ink truncate">
+        <div className="text-body font-semibold text-ink line-clamp-2 [overflow-wrap:anywhere]">
           {t.description || (isXfer ? 'Transfer' : isInv ? 'Investment' : cat.label)}
           {/* Board B — transactions born from a recurring schedule carry a
               compact ↻ glyph instead of a text badge. */}
-          {t.recurring && <span aria-label={`Recurring ${t.recurring}`} title={`Recurring · ${t.recurring}`} className="ml-1.5 text-ink-dim text-[0.72rem]">↻</span>}
+          {t.recurring && <span aria-label={`Recurring ${t.recurring}`} title={`Recurring · ${t.recurring}`} className="ml-1.5 text-ink-dim text-meta">↻</span>}
         </div>
-        <div className="font-mono text-[0.59rem] text-ink-dim mt-px truncate">
-          {loanSpend ? 'Loan principal · counted in Loan / EMI spending' : (isXfer || isInv) ? (isXfer ? 'Transfer' : 'Investment') : cat.label} · {formatDate(t.date, dateFormat)}{t.time ? ` · ${formatTime(t.time)}` : ''}{acctLabel ? ` · ${acctLabel}` : ''}{t.paymentMode ? ` · ${PAYMENT_MODE_LABEL[t.paymentMode]}` : ''}{t.note ? ' · ' + t.note : ''}
-          {/* v10.55.0 (#69) — who added it, on phones too (the badge column is sm+ only). */}
-          {member && members.length > 1 && <span className="sm:hidden" data-testid="txn-added-by"> · {member.name}</span>}
+        {/* v10.148.0 (design audit L5; Part B) — the body face, and only this row's own facts: the category and the
+            time. The date is said once by the day header (dateShown=false); the account, mode and note show on wider
+            screens and in the entry itself, and who added it is an initial that never truncates. */}
+        <div className="text-meta text-ink-dim mt-px flex items-center gap-1.5 min-w-0">
+          <span className="truncate min-w-0">
+            {loanSpend ? <span title="Counted in Loan payment spending">Loan principal</span> : (isXfer || isInv) ? (isXfer ? 'Transfer' : 'Investment') : cat.label}
+            {dateShown ? ` · ${formatDate(t.date, dateFormat)}` : ''}
+            {t.time ? ` · ${formatTime(t.time)}` : ''}
+            {/* v10.148.0 (owner) — how it was paid (card, online, autopay) lives in the entry, not the list. */}
+            <span className="max-sm:hidden">{acctLabel ? ` · ${acctLabel}` : ''}{t.note ? ' · ' + t.note : ''}</span>
+          </span>
         </div>
       </div>
       {unconfirmed && (
         <EstimatedTag confidence={t.confidence!} source={t.source} className="flex-shrink-0" />
       )}
-      <div className={`font-mono text-[0.86rem] font-medium whitespace-nowrap flex items-center gap-0.5 ${amtCls}`}>
-        <span aria-hidden>{sign}</span>
-        <Money amount={amount} currency={cur} maxChars={14} />
-      </div>
 
+      {/* List option B (owner, 10 Dec) — what kind of entry it is, then who added it, then the amount LAST, so every
+          amount in a list ends on the same edge (the name badge used to sit after it, and "ALEX" is wider than "SAM"). */}
       <div className="hidden sm:flex flex-col gap-0.5 items-end flex-shrink-0">
         {/* W0 (FE-PUB-01) — "excluded" leaves totals; it never hides the row from the
             household, so it must not wear a lock or say "Private". */}
         {t.excluded && <Badge tone="neutral">Not in totals</Badge>}
-        {isInv      && <Badge tone="warn"><TrendingUp size={10}/> Invest</Badge>}
-        {isXfer     && <Badge tone="denim"><ArrowRightLeft size={10}/> Transfer</Badge>}
-        {isSplit    && <Badge tone="plum"><Users size={10}/> Split {t.split!.participants.length}</Badge>}
-        {member     && <Badge tone="denim">{member.name}</Badge>}
+        {isInv      && <Badge tone="warn"><TrendingUp size={14}/> Invest</Badge>}
+        {isXfer     && <Badge tone="denim"><ArrowRightLeft size={14}/> Transfer</Badge>}
+        {isSplit    && <Badge tone="plum"><Users size={14}/> Split {t.split!.participants.length}</Badge>}
+      </div>
+      {/* Who added it: the same initial on every screen size (it carries "Added by …" for screen readers). */}
+      {member && members.length > 1 && <span className="flex-shrink-0"><InitialAvatar name={member.name} testId="txn-added-by" /></span>}
+      <div className={`num text-body font-medium whitespace-nowrap flex items-center justify-end ${amtCls}`}>
+        <span aria-hidden>{sign}</span>
+        <Money amount={amount} currency={cur} maxChars={14} />
       </div>
 
-      {/* Edit affordance overlays the right edge on hover instead of reserving a
-          permanent column — otherwise every row showed a dead gutter (the icon
-          kept its layout width at opacity-0) in both Transactions and Dashboard. */}
-      {clickable && (
-        <button
-          type="button"
-          onClick={(e) => { e.stopPropagation(); onEdit!(t); }}
-          aria-label={`Edit ${t.description}`}
-          title="Edit"
-          className="row-action absolute right-2 top-1/2 -translate-y-1/2 !bg-bg2 shadow-sm opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity"
-        >
-          <Pencil size={14} strokeWidth={1.6} />
-        </button>
-      )}
+      {/* List option B — the row itself opens the entry (click, Enter or Space), so it needs no pencil: a quiet ›
+          shows on hover and keyboard focus in a slot of its own, and covers nothing. Phones swipe instead. */}
+      <ChevronRight aria-hidden size={16}
+        className={`hidden sm:block flex-shrink-0 text-ink-dim transition-opacity ${clickable ? 'opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100' : 'opacity-0'}`} />
+    </div>
+  );
+
+  if (!swipe) return row;
+  // Phones: the row rides on a horizontal drag; the colour behind says what letting go will do.
+  return (
+    <div className="relative overflow-hidden" data-testid="txn-swipe">
+      <div aria-hidden className="absolute inset-0 flex items-center justify-between px-5 text-meta font-semibold">
+        <span style={{ color: 'var(--info-text)' }}>Edit</span>
+        <span style={{ color: 'var(--crit-text)' }}>{swipeDeletable(t) ? 'Delete' : 'Edit'}</span>
+      </div>
+      <motion.div drag="x" dragDirectionLock dragConstraints={{ left: 0, right: 0 }} dragElastic={0.5} dragSnapToOrigin
+        onDragEnd={onSwipeEnd} style={{ background: 'var(--canvas)', position: 'relative' }}>
+        {row}
+      </motion.div>
     </div>
   );
 }

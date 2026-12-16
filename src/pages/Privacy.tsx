@@ -6,9 +6,9 @@ export { POLICY_VERSION };
 
 function Section({ id, title, children }: { id?: string; title: string; children: React.ReactNode }) {
   return (
-    <section id={id} className="bg-bg3 border border-line rounded-lg p-5 md:p-6 scroll-mt-20">
-      <h2 className="text-xl font-semibold text-ink mb-3">{title}</h2>
-      <div className="space-y-3 text-[0.95rem] leading-7 text-ink-mid">{children}</div>
+    <section id={id} className="bg-bg3 border border-line rounded-r3 p-5 md:p-6 scroll-mt-20">
+      <h2 className="text-title font-semibold text-ink mb-3">{title}</h2>
+      <div className="space-y-3 text-lead leading-7 text-ink-mid">{children}</div>
     </section>
   );
 }
@@ -27,11 +27,11 @@ export default function Privacy() {
       <div className="flex justify-between items-start gap-4 flex-wrap">
         <div>
           <h1 className="display-italic text-4xl text-ink mb-1.5">Privacy Policy</h1>
-          <p className="font-mono text-[0.6rem] tracking-[0.14em] uppercase text-ink-dim">
+          <p className="font-mono text-caption tracking-[0.14em] uppercase text-ink-dim">
             Version {POLICY_VERSION} · Effective on account sign-up
           </p>
         </div>
-        <Link to="/settings" className="text-[0.8rem] text-coral hover:underline font-medium">
+        <Link to="/settings" className="text-small text-coral hover:underline font-medium">
           Back to settings
         </Link>
       </div>
@@ -56,6 +56,8 @@ export default function Privacy() {
       <Section title="2. Personal data we collect" id="collect">
         <p><strong className="text-ink">Account &amp; identity data:</strong> name, email address, authentication identifiers, password hash (managed by our authentication provider — we never see or store your plaintext password), profile preferences, and optional phone number if you link WhatsApp.</p>
         <p><strong className="text-ink">Financial data you enter:</strong> transactions, budgets, debts, assets, accounts, goals, household members, recurring schedules, and any notes or categories you attach to them. This is data you control end-to-end — it exists because you typed it in or imported it.</p>
+        <p><strong className="text-ink">Bank messages (Vyact Android app, only if you turn it on):</strong> with &quot;Bank message detection&quot; on in Settings, the app reads each <em>new</em> text message as it arrives, on your phone, and keeps only the ones that describe a completed payment or deposit. It never reads your inbox, and the text of a message never leaves your phone: the app asks you, in a notification, what the payment was for and saves nothing until you confirm. Codes, reminders, offers and messages from people are dropped at once. A detected payment waits on your phone for up to 7 days.</p>
+        <p><strong className="text-ink">Bank messages finished on WhatsApp (only if you also turn that on):</strong> the ones you have not finished on your phone by the evening are sent to Vyact so you can finish them in your WhatsApp chat. What is sent is only what the app read from each message (the amount, whether it was spent or received, the merchant or sender it named, when it arrived, the last digits of the account and how it was paid) and the answers you gave, never the message itself. They are deleted 7 days after you finish them, and after 8 days in any case.</p>
         <p><strong className="text-ink">Onboarding &amp; estimated reference data:</strong> the segment, concern, and starting financial snapshot you provide during onboarding is stored as a clearly labelled <em>estimated reference</em>, never written into your transaction ledger, and is automatically cleared once real activity supersedes it or you dismiss it.</p>
         <p><strong className="text-ink">Device &amp; usage data:</strong> IP address, browser/device type, session and sync metadata, and crash/error logs, used to operate and secure the Service. Product-usage events (which pages and features are used) go to Google Analytics only if you allow it: on the web we ask first, and you can change it any time in Settings → Usage analytics; in the Vyact Android app it is part of the app's permissions. They never contain the amounts, names or notes you record.</p>
         <p><strong className="text-ink">Support &amp; communications data:</strong> messages you send us for support, feedback you submit in-app, and records of consent/notice acknowledgements.</p>
@@ -91,14 +93,15 @@ export default function Privacy() {
           <><strong className="text-ink">Amazon Web Services</strong> (Amazon Bedrock, Sydney, Australia) — the language model Pip uses to word its answers (Amazon Nova Lite). See &quot;How Pip uses a language model&quot; below.</>,
           <><strong className="text-ink">OpenRouter</strong> (USA) — a fallback route for Pip when Amazon Bedrock is unavailable. Every request asks OpenRouter to use only model providers that do not keep or train on what they receive.</>,
           <><strong className="text-ink">Google Analytics</strong> (Google, USA) — counts which pages and features are used, only if you allow it (on the web we ask first; in the Vyact Android app it is part of the app&apos;s permissions). Never your financial records.</>,
+          <><strong className="text-ink">Sentry</strong> (Functional Software, EU data region, Germany) — receives a report when the app or our server hits an unexpected error: what kind of error it was, its message with emails, ids, tokens and numbers taken out, where in the code it happened, the page it happened on (without its query) and the app version. Never your entries, figures, name or email, and never a recording of your screen.</>,
           <><strong className="text-ink">Userback</strong> — the in-app feedback widget on app pages. When you send feedback it can include a screenshot of the screen you are on and basic browser details; a screenshot can show the figures on that screen.</>,
-          <><strong className="text-ink">Meta</strong> (WhatsApp Business Platform) — only if you link your WhatsApp number.</>,
+          <><strong className="text-ink">Meta</strong> (WhatsApp Business Platform) — only if you link your WhatsApp number. If you finish bank messages on WhatsApp, the questions about them (amount, merchant, date) pass through Meta and can appear in your phone&apos;s notifications.</>,
           <><strong className="text-ink">Email delivery</strong> (MailerSend, Resend or our SMTP provider) — sends sign-in, invitation and split emails.</>,
           <><strong className="text-ink">Push services</strong> (Google, Apple, Microsoft or Mozilla, whichever your browser uses; in the Vyact Android app, Google&apos;s Firebase Cloud Messaging) — deliver your notifications to your device: their title and text, which say only what needs a look when &quot;Show details on the lock screen&quot; is off. In a browser they are sent once you turn them on; in the Android app they are on unless you turn them off in Settings.</>,
         ]} />
         <p>We may disclose information where required by law, to protect the rights, property, or safety of Vyact, our users, or the public, or in connection with a merger, acquisition, or sale of assets — in which case we will notify affected users before data is transferred under materially different terms.</p>
 
-        <h3 className="font-display font-bold text-ink text-[15px] mt-6 mb-2">How Pip uses a language model</h3>
+        <h3 className="font-display font-bold text-ink text-lead mt-6 mb-2">How Pip uses a language model</h3>
         <p>
           Pip, Vyact's assistant, answers your questions with the help of a large-language model: Amazon Nova Lite on
           Amazon Bedrock in Sydney, Australia, or, when that is unavailable, a model reached through OpenRouter in the
@@ -150,7 +153,7 @@ export default function Privacy() {
           <><strong className="text-ink">Portability</strong> — receive your data in a structured, machine-readable format (JSON/CSV).</>,
           <><strong className="text-ink">Withdraw consent</strong> — turn usage analytics off in Settings → Usage analytics, unlink WhatsApp in Settings, or write to us to withdraw consent for anything else, without affecting the lawfulness of earlier processing.</>,
         ]} />
-        <h3 className="font-display font-bold text-ink text-[15px] mt-6 mb-2">In India: the Digital Personal Data Protection Act, 2023</h3>
+        <h3 className="font-display font-bold text-ink text-lead mt-6 mb-2">In India: the Digital Personal Data Protection Act, 2023</h3>
         <p>
           For the purposes of the Act, Vyact is the Data Fiduciary for your personal data: <strong className="text-ink">Vyact</strong> (legal
           entity and registered address to be published here). You have the right to:
@@ -197,6 +200,7 @@ export default function Privacy() {
           'Deactivated accounts: retained indefinitely on hold, restorable at any time by signing in.',
           'Deleted accounts: purged immediately when you confirm (see Section 7).',
           'WhatsApp messages (the text you send and receive, with your phone number): kept for 90 days for support and to retry anything that failed, then deleted automatically; deleted at once if you unlink WhatsApp or delete your account.',
+          'Bank messages sent from the Android app to finish on WhatsApp (what the app read from them, never the messages themselves): deleted 7 days after you finish or dismiss them, and after 8 days in any case; at once if you leave the household, erase its data or delete your account.',
           'Security and billing logs: retained up to 12 months for fraud/abuse prevention and legal compliance, then deleted or anonymized.',
         ]} />
       </Section>
@@ -208,7 +212,7 @@ export default function Privacy() {
       </Section>
 
       <Section title="11. International transfers" id="transfers">
-        <p>Vyact's providers process data outside India: Pip's language model in Australia (Amazon Web Services, Sydney) and, as a fallback, the USA (OpenRouter); usage analytics, if you allow it, in the USA (Google); and the hosting and database providers named in Section 5. Where required, we rely on appropriate safeguards (such as standard contractual clauses) to protect data transferred internationally.</p>
+        <p>Vyact's providers process data outside India: Pip's language model in Australia (Amazon Web Services, Sydney) and, as a fallback, the USA (OpenRouter); usage analytics, if you allow it, in the USA (Google); error reports in the European Union (Sentry, Germany); and the hosting and database providers named in Section 5. Where required, we rely on appropriate safeguards (such as standard contractual clauses) to protect data transferred internationally.</p>
       </Section>
 
       <Section title="12. Children's privacy" id="children">

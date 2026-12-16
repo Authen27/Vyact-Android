@@ -5,13 +5,13 @@
 // Only categories + amounts + date ranges + aggregates.
 
 import type {
-  Transaction, Budget, BudgetAllocation, Goal, Debt, Asset, Account, Profile, ExchangeRates,
+  Transaction, Budget, BudgetAllocation, Goal, Debt, Asset, Account, Profile, ExchangeRates, RecurringSchedule,
 } from '../types';
 import {
   monthlyData,
   spendByCategory, reportableTxns,
 } from './calculations';
-import { budgetLinesNow } from './budgetProgress';
+import { budgetLinesNow, monthOutlook } from './budgetProgress';
 import { computeNetWorth, cardDues } from './netWorth';
 import { computeAccountBalance } from './accountBalance';
 import { monthsOfCover, spendBaseline, type ClassificationMap } from './spendBaseline';
@@ -84,6 +84,13 @@ export interface SafeSummary {
     income: number;
     expense: number;
     netSavingsRate: number;              // 0..1
+    /** v10.148.0 (design audit H1) — the rate the month heads for (0..1): income so far against spending so
+     *  far plus bills still due plus everyday spending at its daily rate (monthOutlook). Early in a month
+     *  `netSavingsRate` reads near-total because most spending hasn't happened; this does not. */
+    projectedSavingsRate: number;
+    /** Spending projected to month-end (monthOutlook.projected), and the bills still due within it. */
+    projectedExpense: number;
+    billsDue: number;
     topCategories: { category: string; amount: number }[];
   };
   trend6m: { monthKey: string; income: number; expense: number }[];
@@ -191,10 +198,14 @@ export function buildSafeSummary(
   tz?: string | null,
   /** Track E, E4 — the live need/want map (`useCategoryClassifications` / the server's rows). */
   classifications?: ClassificationMap,
+  /** v10.148.0 — the household's schedules, for the bills still due this month (monthOutlook). */
+  schedules: RecurringSchedule[] = [],
 ): SafeSummary {
   const cur = profile.baseCurrency;
   const mk = nowMonthKey(tz);
   const month = monthlyData(txns, mk, cur, rates);
+  const outlook = monthOutlook({ transactions: txns, schedules, debts, baseCurrency: cur, rates, now: today(tz) });
+  const projectedExpense = month.expense + Math.max(0, outlook.projected - outlook.spent);
   // Audit F3 — the assistant's net worth comes from the SAME canonical
   // projection the Dashboard and Net Worth pages render (live account balances
   // on both sides, unlinked assets/debts, receivables excluded), not the
@@ -278,6 +289,9 @@ export function buildSafeSummary(
       income: round2(month.income),
       expense: round2(month.expense),
       netSavingsRate: month.income > 0 ? round2((month.income - month.expense) / month.income) : 0,
+      projectedSavingsRate: month.income > 0 ? round2((month.income - projectedExpense) / month.income) : 0,
+      projectedExpense: round2(projectedExpense),
+      billsDue: outlook.billsDue,
       topCategories,
     },
     trend6m,
@@ -296,7 +310,8 @@ export function buildSafeSummary(
     // the total it decomposes (asserted by askVyactFacts).
     holdings: nwProjection.assetRows.map(r => ({
       name: r.name,
-      source: r.source === 'asset' ? 'asset' as const : 'account' as const,
+      // Owed to you (Q6) is an asset the household holds, not an account.
+      source: r.source === 'account' ? 'account' as const : 'asset' as const,
       liquidity: (r.liquidity ?? 'liquid') as 'liquid' | 'short' | 'long',
       value: round2(r.value),
     })),

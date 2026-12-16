@@ -41,6 +41,8 @@ const env = loadEnv(mode, root, 'VITE_');
 const cloudMode = isCloudBuild({ mode, env, processEnv: process.env });
 
 const indexHtml = fs.readFileSync(path.join(dist, 'index.html'), 'utf8');
-fs.writeFileSync(path.join(dist, 'landing.html'), landingHtml(indexHtml, renderLanding(cloudMode), copy));
+fs.writeFileSync(path.join(dist, 'landing.html'), landingHtml(indexHtml, renderLanding(cloudMode, 'a'), copy, 'a'));
+// v10.152.0 — the landing A/B test's variant B (middleware.js picks which one a visitor gets).
+fs.writeFileSync(path.join(dist, 'landing-b.html'), landingHtml(indexHtml, renderLanding(cloudMode, 'b'), copy, 'b'));
 fs.copyFileSync(path.join(dist, builtCssHref(indexHtml)), path.join(dist, 'site.css'));
-console.log(`prerender: dist/landing.html (${cloudMode ? 'cloud' : 'local-only'} CTAs) + dist/site.css`);
+console.log(`prerender: dist/landing.html + landing-b.html (${cloudMode ? 'cloud' : 'local-only'} CTAs) + dist/site.css`);

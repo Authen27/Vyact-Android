@@ -80,7 +80,7 @@ describe('lesson pages (#11, #12, #20)', () => {
     const html = lessonPage(card({ video_url: 'https://youtube.com/shorts/08k9NNVWsKw', video_updated_at: '2026-07-06T00:00:00Z' }), ALL);
     const video = jsonLdOf(html).find(o => o['@type'] === 'VideoObject');
     expect(video).toMatchObject({
-      thumbnailUrl: ['https://i.ytimg.com/vi/08k9NNVWsKw/hqdefault.jpg'],
+      thumbnailUrl: ['https://i.ytimg.com/vi/08k9NNVWsKw/oardefault.jpg', 'https://i.ytimg.com/vi/08k9NNVWsKw/hqdefault.jpg'],
       embedUrl: 'https://www.youtube.com/embed/08k9NNVWsKw', uploadDate: '2026-07-06T00:00:00Z',
     });
     expect(html).toContain('data-yt="08k9NNVWsKw"');
@@ -209,14 +209,17 @@ describe('the landing page (#9, #12, #19)', () => {
     const html = landingHtml(INDEX_FIXTURE, markup, copy);
 
     expect(markup.match(/<h1[\s>]/g)).toHaveLength(1);
-    expect(markup).toContain('Your household deserves to understand its money.');
-    // The v10.49 content sits BELOW the brand sections, in the same theme.
+    // v10.148.0 (landing rebuild) — the hero shows the product and leads with "together"; the order is hero → proof →
+    // promo → three apps or one → how it starts → close-ups → Pip → who it's for → trust → Learn → FAQ.
+    const title = copy.HERO.title.replace(/'/g, '&#x27;');
+    expect(markup).toContain(title);
     const at = (s: string) => markup.indexOf(s);
-    // v10.108.0 — the promo sits between the hero and "Sound familiar?".
-    expect(at('Your household deserves to understand its money.')).toBeLessThan(at(copy.PROMO.heading));
-    expect(at(copy.PROMO.heading)).toBeLessThan(at('Sound familiar?'));
-    expect(at('Sound familiar?')).toBeLessThan(at('Made for the way households actually run.'));
-    for (const s of ['Everything in one place.', 'Learn money in 60 seconds.', 'Questions, answered.']) expect(at(s)).toBeGreaterThan(at('Your money, explained back to you.'));
+    expect(at(title)).toBeLessThan(at(copy.PROMO.heading));
+    expect(at(copy.PROMO.heading)).toBeLessThan(at(copy.THREE_APPS.title));
+    expect(at(copy.THREE_APPS.title)).toBeLessThan(at('Made for the way households actually run.'));
+    for (const s of ['Learn money in 60 seconds.', 'Questions, answered.']) expect(at(s)).toBeGreaterThan(at('Made for the way households actually run.'));
+    for (const p of copy.PROOF) expect(markup).toContain(p);
+    expect(markup).toContain(copy.HERO.phoneCaption);                 // the hero figures are captioned as an example
     for (const l of copy.LESSONS) expect(markup).toContain(`href="/learn/${l.slug}"`);
     expect(markup).toContain('href="/auth/sign-up?ref=landing_hero"');
 
@@ -240,7 +243,7 @@ describe('the landing page (#9, #12, #19)', () => {
 
   it('CON-UNIT-PUB-012 · middleware serves "/" from the pre-rendered landing, keeping the query', async () => {
     const mw = await import('../../../middleware.js');
-    const res = mw.default(new Request('https://vyact.app/?ref=ig'));
+    const res = await mw.default(new Request('https://vyact.app/?ref=ig'));   // v10.152.0: async (the A/B split)
     expect(res.headers.get('x-middleware-rewrite')).toBe('https://vyact.app/landing.html?ref=ig');
   });
 
@@ -311,7 +314,7 @@ describe('the landing page (#9, #12, #19)', () => {
     for (const p of ['/onboarding', '/auth/sign-up', '/invite/abc', '/transactions/new', '/about', '/private']) expect(mw.routeFor(p), p).toBe('next');
     // Made-up paths are a real 404 with noindex.
     for (const p of ['/this-page-does-not-exist', '/vyact-finance', '/blog']) expect(mw.routeFor(p), p).toBe('not-found');
-    const res = mw.default(new Request('https://vyact.app/this-page-does-not-exist'));
+    const res = await mw.default(new Request('https://vyact.app/this-page-does-not-exist'));
     expect(res.status).toBe(404);
     expect(res.headers.get('x-robots-tag')).toBe('noindex');
     expect(await res.text()).toContain('<meta name="robots" content="noindex">');
@@ -482,7 +485,7 @@ describe('first paint is not blocked by third parties', () => {
     expect(html).toContain(`f.src=${JSON.stringify(copy.promoEmbedUrl(copy.PROMO.id))}`);
     // Every CTA the app tracks is marked for the boot script, with the same placement.
     // v10.57.0 — plus the guest demo link and the three Shorts.
-    expect([...markup.matchAll(/data-cta="([a-z0-9_]+)"/g)].map(m => m[1])).toEqual(['nav', 'hero', 'demo', 'short_003', 'short_021', 'short_027', 'footer', 'footer_link']);
+    expect([...markup.matchAll(/data-cta="([a-z0-9_]+)"/g)].map(m => m[1])).toEqual(['nav', 'hero', 'demo', 'short_003', 'short_021', 'short_027', 'footer', 'demo_footer', 'footer_link']);
     expect(() => landingHtml(INDEX_FIXTURE.replace(/<script type="module"[^>]*><\/script>/, ''), markup, copy)).toThrow(/app entry script/);
   });
 
@@ -607,7 +610,7 @@ describe('video short links, Start here paths, the Shorts strip and the guest de
     for (const s of copy.SHORTS) {
       expect(strip).toContain(`https://www.youtube.com/shorts/${s.id}`);
       expect(strip).toContain(`/learn/${s.slug}"`);
-      expect(strip).toContain(`https://i.ytimg.com/vi/${s.id}/hqdefault.jpg`);
+      expect(strip).toContain(`https://i.ytimg.com/vi/${s.id}/oardefault.jpg`);   // the vertical frame, not the blurry 480×360 crop
     }
     expect((strip.match(/loading="lazy"/g) || []).length).toBe(3);
     expect(strip).not.toContain('<iframe');               // no YouTube player on the landing page
@@ -663,10 +666,10 @@ describe('video short links, Start here paths, the Shorts strip and the guest de
 
     // The demo host opens the demo household, not the landing page; vyact.app is unchanged.
     const mw = await import('../../../middleware.js');
-    const r = mw.default(new Request('https://demo.vyact.app/?utm_source=x'));
+    const r = await mw.default(new Request('https://demo.vyact.app/?utm_source=x'));
     expect(r.status).toBe(302);
     expect(r.headers.get('location')).toBe('https://demo.vyact.app/dashboard?utm_source=x');
-    expect(mw.default(new Request('https://vyact.app/')).headers.get('x-middleware-rewrite')).toContain('/landing.html');
+    expect((await mw.default(new Request('https://vyact.app/'))).headers.get('x-middleware-rewrite')).toContain('/landing.html');
     // v10.57.1 — every address of the demo project counts (vyact-demo.vercel.app has no host rule).
     expect(mw.isDemoHost('vyact-demo.vercel.app', { VYACT_DEMO: '1' })).toBe(true);
     expect(mw.isDemoHost('vyact.app', {})).toBe(false);
@@ -697,5 +700,41 @@ describe('video short links, Start here paths, the Shorts strip and the guest de
     const app = readFileSync(resolve(root, 'src/App.tsx'), 'utf8');
     expect(app).toContain('{!IS_DEMO && <InstallBanner />}');
     expect(app).toMatch(/if \(IS_DEMO && location\.pathname === '\/'\) return <Navigate to="\/dashboard" replace \/>;/);
+  });
+});
+
+// v10.148.0 (owner, 10 Dec — layout audit items 1–5) — the server-rendered pages and the landing page share one
+// frame, header and footer: same 1320px edges, the same readable logo caption, one CTA label, one tagline, the same
+// footer links. Written twice (TSX and a server template), so this keeps them from drifting apart.
+describe('one site frame (#layout-audit-1-5)', () => {
+  it('CON-UNIT-PUB-030 · server pages and the landing page share the frame, header, CTA label, tagline and footer links', async () => {
+    const { page } = await import('../../../api/_page.js');
+    const server = page({ title: 'T', description: 'D', canonical: 'https://vyact.app/x', jsonld: [], body: '<p>x</p>', robots: undefined, sticky: { text: 't', href: '/auth/sign-up', label: 'Start free' } });
+    const landing = await renderedLanding();
+    const part = (html: string, tag: string) => new RegExp(`<${tag}[\\s\\S]*?</${tag}>`).exec(html)?.[0] ?? '';
+    for (const html of [server, landing]) {
+      const header = part(html, 'header'); const footer = part(html, 'footer');
+      expect(header).toContain('max-w-[1320px] mx-auto px-4 lg:px-7');
+      expect(footer).toContain('max-w-[1320px] mx-auto px-4 lg:px-7');
+      expect(header).toMatch(/class="text-caption font-medium text-coral">Family budget app</);
+      expect(header).toMatch(/data-cta="nav"[^>]*>Start free</);
+      expect(footer).toContain('Run your home’s money together.');
+      expect(footer).toMatch(/Start free(<!-- -->)? →/);
+      for (const l of ['About', 'Learn', 'For couples', 'For families', 'From Splitwise', 'Money owed', 'Private by design', 'Privacy', 'Terms', 'Cookies']) expect(footer, l).toContain(`>${l}</a>`);
+      expect(header + footer).not.toMatch(/uppercase|font-mono|text-\[0\.5/);
+    }
+    expect(server).toContain('<div class="lx-body max-w-[1320px] mx-auto px-4 lg:px-7');
+    expect(server).not.toMatch(/Open app|Get started|Open Vyact →/);
+  });
+});
+
+describe('social preview image', () => {
+  it('CON-UNIT-PUB-031 · the share image carries the current line, never a retired one', async () => {
+    const { readFileSync } = await import('node:fs');
+    const { resolve } = await import('node:path');
+    const svg = readFileSync(resolve(__dirname, '../../../public/og-vyact.svg'), 'utf8');
+    expect(svg).toContain('Run your home’s');
+    expect(svg).toContain('Family budget app');
+    expect(svg).not.toMatch(/Family Finance|Vyact Finance|Finance OS|Money conversations/i);
   });
 });

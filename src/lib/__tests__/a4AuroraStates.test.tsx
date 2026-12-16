@@ -31,7 +31,8 @@ describe('A4 · states and first run', () => {
     // In a panel: no tile, the action as a 44px text link.
     const compact = html(<EmptyState compact message="Nothing logged yet." action={{ label: 'Set a budget', to: '/budgets' }} />);
     expect(compact).not.toMatch(/w-\[52px\]/);
-    expect(compact).toMatch(/<a class="empty-link" href="\/budgets">Set a budget<\/a>/);
+    // React Router 7 (v10.145.1) adds data-discover to every <Link>.
+    expect(compact).toMatch(/<a class="empty-link" href="\/budgets"(?: data-discover="true")?>Set a budget<\/a>/);
     expect(read('index.css')).toMatch(/\.empty-link \{[^}]*min-height: 44px;/);
     // Every list page uses the one component (no hand-rolled empty blocks left).
     for (const page of ['Budgets', 'Splits', 'Debts', 'NetWorth', 'Transactions', 'Recurring']) {
@@ -88,7 +89,7 @@ describe('A4 · states and first run', () => {
   it('A4-FR3-001 · empty Dashboard panels say what is missing and offer one action', () => {
     const dash = read('pages/Dashboard.tsx');
     expect(dash).toMatch(/\{ label: 'Set a budget', onClick: openAddBudget \}/);
-    expect(dash).toMatch(/message="Nothing logged yet\." action=\{\{ label: '\+ Add your first expense'/);
+    expect(dash).toMatch(/message="Nothing logged yet\." action=\{\{ label: 'Add your first expense'/);
   });
 
   it('A4-D1-D2-001 · phones get "What to look at" (top two insights, See all); every panel says "View all"', () => {

@@ -14,7 +14,8 @@ import type {
 import { uid } from '../../lib/format';
 import { can } from '../../lib/permissions';
 import { track } from '../../lib/analytics';
-import { hasDependencies, localAccountDependencies, loansRecordingFrom, moveDestinations } from '../../lib/accountsView';
+import { archiveBlockedByBalance, hasDependencies, localAccountDependencies, loansRecordingFrom, moveDestinations } from '../../lib/accountsView';
+import { computeAccountBalance } from '../../lib/accountBalance';
 import { withRow, withRows, withoutRow } from '../../lib/rowMerge';
 import { landIn } from '../landIn';
 
@@ -269,6 +270,14 @@ export const createCrudSlice: StateCreator<Store, [], [], CrudSlice> = (set, get
     const merged: Partial<Account> = existing
       ? { ...existing, ...Object.fromEntries(Object.entries(a).filter(([, v]) => v !== undefined)) }
       : a;
+    // v10.133.0 (Track Q5; FE-MNY-12): nor can an account that holds money or owes it (its balance after this patch,
+    // so marking a loan paid off, which zeroes and archives in one write, still works).
+    if (existing && a.isArchived === true && !existing.isArchived) {
+      const { transactions, rates, profile } = get();
+      const blocked = archiveBlockedByBalance(merged as Account,
+        computeAccountBalance(merged as Account, transactions, profile.baseCurrency, rates), profile.baseCurrency);
+      if (blocked) throw new Error(blocked);
+    }
     // v10.23.0 (R1) — currency is the HOUSEHOLD's, never the account's. The
     // cloud enforces it with a trigger (accounts_currency_from_household);
     // stamping it here keeps local-only mode and the optimistic cache telling
@@ -359,12 +368,16 @@ export const createCrudSlice: StateCreator<Store, [], [], CrudSlice> = (set, get
                             || (t.accountId === toId && t.toAccountId === fromId))) {
       throw new Error('Transfers run between these two accounts — moving would turn them into transfers to itself.');
     }
+    // v10.134.0 (Q6): a split's repayments into it now came into the destination, as the RPC does.
+    const receivedInto = (t: Transaction) => (t.split?.participants ?? []).some(p => p.paidInto === fromId);
     const movedTxns: Transaction[] = transactions
-      .filter(t => t.accountId === fromId || t.toAccountId === fromId)
+      .filter(t => t.accountId === fromId || t.toAccountId === fromId || receivedInto(t))
       .map(t => ({
         ...t,
         accountId: t.accountId === fromId ? toId : t.accountId,
         toAccountId: t.toAccountId === fromId ? toId : t.toAccountId,
+        ...(receivedInto(t) ? { split: { ...t.split!, participants: t.split!.participants
+          .map(p => (p.paidInto === fromId ? { ...p, paidInto: toId } : p)) } } : {}),
       }));
     const movedSchedules: RecurringSchedule[] = recurringSchedules
       .filter(s => s.transactionTemplate.accountId === fromId || s.transactionTemplate.toAccountId === fromId)

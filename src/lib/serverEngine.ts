@@ -37,10 +37,10 @@ import { spendByCategory } from './calculations';
 import { getCat } from '../constants';
 import {
   DEFAULT_PREFS, recurringDueNotifs, recurringReminderNotifs, budgetThresholdNotifs, budgetThresholdLines, debtDueNotifs,
-  incomeLandedNotifs, staleBalanceNotifs, lockScreenText, type BudgetThresholdLine,
+  incomeLandedNotifs, staleBalanceNotifs, pipNudgeNotifs, lockScreenText, type BudgetThresholdLine,
 } from './notifications';
 import { toInsertRow, type NotifInsertRow } from './notificationRows';
-import { wallClock } from './format';
+import { dateKeyIn, wallClock } from './format';
 import type { Notification } from '../types';
 
 // W1c (v10.64.0, audit BE-PIP-02): the `ask-vyact` gateway composes Pip's prompts from this
@@ -51,6 +51,10 @@ export { systemPromptFor, cleanOffending } from './askVyactLlm';
 // rules over the APP's row mapping. They used to read a hand-copied port (`_shared/money`) with its own
 // row mapping, which dropped `emi_split`; a change to what counts as spending now reaches them at once.
 export { spendRows, spendByCategoryInRange, effectiveAmount, spendEntryKey, countSpendEntries } from './calculations';
+
+// v10.138.0 — WhatsApp's redesigned templates carry the currency symbol in the amount, so a household in any
+// currency can be told its figures. They are written the way the app writes them: one formatter, `fmt`.
+export { fmt } from './format';
 
 /** `transactions` rows → the app's Transactions, with the adapter's own mapper. */
 export function txnsFromRows(rows: readonly unknown[]): Transaction[] {
@@ -113,12 +117,12 @@ export function contextFromRows(rows: HouseholdRows): AssistantContext {
 
   const tz = householdTz(rows);
   const summary = buildSafeSummary(transactions, budgets, goals, debts, assets, profile, rates, accounts, budgetAllocations, tz,
-    classificationMap(rows.classifications));
+    classificationMap(rows.classifications), recurring);
   summary.household.members = rows.memberCount;
   return {
     summary, transactions, budgets, budgetAllocations, goals, debts, assets, recurring,
     profile, rates, baseCurrency: profile.baseCurrency,
-    accounts: accounts.map((a) => ({ id: a.id, name: a.name, kind: a.kind })),
+    accounts: accounts.map((a) => ({ id: a.id, name: a.name, kind: a.kind, isArchived: a.isArchived, isDefault: a.isDefault })),
     channel: 'whatsapp',
     tz,
   };
@@ -321,10 +325,20 @@ export function runwaySnapshot(rows: HouseholdRows, now: Date): RunwaySnapshot {
  * lock screen is each device's own choice, applied when pushing.
  * Split notifications are not generated here: they come from the devices, which
  * hold the verified-email split lists.
+ *
+ * v10.135.0 (Track Q7): Pip's nudges too (`pipNudgeNotifs`), so they wait in the bell while the app is
+ * closed. `pipRows` are the household's Pip rows from either source with their dates: a nudge a device
+ * raised is not raised again, and the day's and the week's allowance count both.
  */
-export function notificationsOnServer(rows: HouseholdRows, existingKeys: readonly string[], householdId: string): NotifInsertRow[] {
+export function notificationsOnServer(
+  rows: HouseholdRows, existingKeys: readonly string[], householdId: string,
+  pipRows: readonly { dedupe_key: string; created_at: string }[] = [], nowMs: number = Date.now(),
+): NotifInsertRow[] {
   const { transactions, budgets, budgetAllocations, debts, accounts, recurring, profile, rates } = shapesFromRows(rows);
-  const existing = existingKeys.map((dedupeKey) => ({ dedupeKey }) as Notification);
+  const existing = [
+    ...existingKeys.map((dedupeKey) => ({ dedupeKey }) as Notification),
+    ...pipRows.map((r) => ({ dedupeKey: r.dedupe_key, createdAt: r.created_at }) as Notification),
+  ];
   const ctx = { householdId, baseCurrency: profile.baseCurrency, rates, tz: householdTz(rows) };
   const prefs = DEFAULT_PREFS;
   return [
@@ -334,6 +348,7 @@ export function notificationsOnServer(rows: HouseholdRows, existingKeys: readonl
     ...debtDueNotifs(debts, prefs, existing, ctx),
     ...incomeLandedNotifs(transactions, prefs, existing, ctx),
     ...staleBalanceNotifs(accounts, prefs, existing, ctx),
+    ...pipNudgeNotifs(transactions, prefs, existing, ctx, dateKeyIn(new Date(nowMs), ctx.tz), nowMs),
   ].map(toInsertRow);
 }
 
@@ -406,11 +421,15 @@ export function renderForWhatsApp(turn: AssistantTurn, appUrl: string): WhatsApp
   if (turn.loanSeed) {
     return { text: turn.loanSeed.mode === 'new'
       ? `A loan's EMI is set up on the loan, in the app: Debts › Add loan, with Record automatically on. Vyact then records each EMI on its date: ${appUrl}/debts`
-      : `Turn on Record automatically on the loan, in the app: Recurring › Loan EMIs. Vyact then records each EMI on its date: ${appUrl}/recurring`,
+      : `Turn on Record automatically on the loan, in the app: Recurring › Loan payments. Vyact then records each EMI on its date: ${appUrl}/recurring`,
       chipPrompts: [] };
   }
   if (turn.seed) {
     return { text: 'To record it here, send it as one line, like 450 lunch hdfc.', chipPrompts: [] };
+  }
+  // v10.141.0 (owner, 21 Nov 2026) — a change Pip proposes is confirmed in the app only, on its card.
+  if (turn.action) {
+    return { text: `That change is made in the app, where you can check it before it's saved. Ask Pip there: ${appUrl}/chat`, chipPrompts: [] };
   }
   const plain = turn.reply
     .replace(/\*\*(.+?)\*\*/g, '$1')

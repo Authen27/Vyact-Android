@@ -12,8 +12,7 @@
     "src/components/layout/MobileHeader.tsx",
     "src/components/layout/TopBar.tsx",
     "src/components/layout/SubNav.tsx",
-    "src/store/slices/notifySlice.ts",
-    "src/pages/Settings.tsx"
+    "src/store/slices/notifySlice.ts"
   ],
   "additive": [
     ".github/workflows/android-apk.yml",

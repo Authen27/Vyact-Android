@@ -42,7 +42,7 @@ export default function ToastHost() {
             initial="hidden"
             animate="visible"
             exit="exit"
-            className="pointer-events-auto flex items-center gap-3 min-h-[52px] pl-4 pr-1.5 py-1.5 rounded-r2 font-ui text-[14px] leading-snug"
+            className="pointer-events-auto flex items-center gap-3 min-h-[52px] pl-4 pr-1.5 py-1.5 rounded-r2 font-ui text-body leading-snug"
             style={{ background: 'var(--toast-bg)', color: 'var(--toast-ink)', boxShadow: 'var(--toast-shadow)' }}
           >
             <span aria-hidden className="flex-shrink-0 font-semibold" style={{ color: MARK_COLOUR[t.type] }}>{MARK[t.type]}</span>
@@ -51,7 +51,7 @@ export default function ToastHost() {
               <button
                 type="button"
                 onClick={() => { t.action!.run(); dismissToast(t.id); }}
-                className="flex-shrink-0 min-h-[44px] px-2.5 font-bold text-[14px] hover:underline"
+                className="flex-shrink-0 min-h-[44px] px-2.5 font-bold text-body hover:underline"
                 style={{ color: 'var(--toast-action)' }}
               >
                 {t.action.label}

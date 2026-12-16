@@ -8,9 +8,10 @@ import { parseMoney } from '../pages/NetWorthPage';
 // more (the dashboard is Cash Flow + Net Worth, Pulse is hidden). The rule is unchanged:
 // a private (excluded) entry never counts in spending or budgets.
 
-/** The dashboard's "Monthly Expenses" figure (desktop metrics row). */
+/** The dashboard's "Spent so far" figure (desktop metrics row). */
 async function monthlyExpenses(page: Page): Promise<number> {
-  return parseMoney((await page.getByRole('link', { name: /^Monthly Expenses/ }).innerText()).replace(/^Monthly Expenses/, ''));
+  // v10.148.0 — the tile also carries a projection line; read the figure itself.
+  return parseMoney(await page.getByRole('link', { name: /^Spent so far/ }).locator('.num').first().innerText());
 }
 
 test.describe('§21 PRIV-FC · Excluded transaction behavior', () => {

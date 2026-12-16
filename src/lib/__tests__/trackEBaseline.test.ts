@@ -167,6 +167,6 @@ describe('two labelled figures, one per surface (Track E, E4; owner E-9)', () =>
     expect(loader).toMatch(/classifications: \(classified\.data \?\? \[\]\)/);
     const chat = readFileSync(resolvePath(ROOT, 'react/src/pages/Chat.tsx'), 'utf8');
     expect(chat).toMatch(/const classifications = useCategoryClassifications\(\);/);
-    expect(chat).toMatch(/buildSafeSummary\([^)]*, undefined, classifications\)/);
+    expect(chat).toMatch(/buildSafeSummary\([^)]*, undefined, classifications, recurring\)/);
   });
 });

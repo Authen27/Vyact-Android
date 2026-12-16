@@ -84,8 +84,16 @@ describe('A7 · PIP2 — one build-and-check for the form and Pip', () => {
     expect(card).toMatch(/await runExclusive\(slot,/);
     expect(card).toMatch(/payLoan\(\{ operationId: loanOperation\.current, kind: 'emi', \.\.\.built\.loan \}\)/);
     const chat = read('pages/Chat.tsx');
-    expect(chat).toMatch(/if \(turn\.seed\.split\) openAddTxn\(turn\.seed\);\n\s*else patchTurn\(\{ capture: \{ seed: turn\.seed \} \}\);/);
+    // v10.141.0 (owner, 21 Nov 2026): a split is confirmed in the chat too (SplitCaptureCard), and a change Pip
+    // proposes gets its own card (ActionCard). Neither opens a form unless asked.
+    expect(chat).toMatch(/if \(turn\.seed\) patchTurn\(\{ capture: \{ seed: turn\.seed \} \}\);/);
+    expect(chat).toMatch(/if \(turn\.action\) patchTurn\(\{ action: \{ proposal: turn\.action \} \}\);/);
     expect(chat).toMatch(/<CaptureCard seed=\{m\.capture\.seed\}/);
+    expect(chat).toMatch(/<SplitCaptureCard seed=\{m\.capture\.seed\}/);
+    expect(read('components/chat/SplitCaptureCard.tsx')).toMatch(/const built = buildSplitTxn\(draft,/);
+    expect(read('components/splits/SplitFormModal.tsx')).toMatch(/const built = buildSplitTxn\(form,/);
+    expect(read('components/chat/ActionCard.tsx')).toMatch(/const built = buildDebt\(form,/);
+    expect(read('components/debts/DebtFormModal.tsx')).toMatch(/const built = buildDebt\(form,/);
   });
 });
 
@@ -101,9 +109,9 @@ describe('A7 · Pip page', () => {
     expect(chat).toMatch(/lg:h-\[calc\(100dvh-8\.5rem\)\]/);
     expect(chat.match(/className=\{CHIP_CLASS\} style=\{CHIP_STYLE\}/g)?.length).toBeGreaterThanOrEqual(2);
     expect(chat).toMatch(/<div className="ui-label mb-1\.5">Ask next<\/div>/);
-    expect(chat).not.toMatch(/<span className="block text-xs text-ink-dim mt-1">Use question<\/span>/);
+    expect(chat).not.toMatch(/<span className="block text-meta text-ink-dim mt-1">Use question<\/span>/);
     expect(chat).toMatch(/data-testid="ask-listening"/);
-    expect(chat).toMatch(/placeholder="Ask me anything…"/);
+    expect(chat).toMatch(/placeholder="Ask about your money…"/);   // v10.147.0: Pip answers money questions only
   });
 });
 
@@ -116,7 +124,7 @@ describe('A7 · Insights, Households, Settings', () => {
     const learn = read('components/insights/EvergreenLearn.tsx');
     expect(learn).toMatch(/data-testid="learn-suggested"/);
     expect(learn).toMatch(/flex-nowrap overflow-x-auto[^"]*sm:flex-wrap/);
-    expect(learn).toMatch(/h-10 px-3\.5 rounded-pill/);
+    expect(learn).toMatch(/h-10 px-3\.5 rounded-full/);
   });
   it('A7-HH1-HH2-001 · activity filters are chips; the name is a field in Household settings', () => {
     const hh = read('pages/Households.tsx');

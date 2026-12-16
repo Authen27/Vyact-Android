@@ -4,7 +4,8 @@
 >
 > The consumer React app at `react/` continues the version line that began with the v1.0–v5.0 vanilla-shell releases at the repo root. The vanilla shell is **frozen at v5.0** and superseded by **v6.0** (the React port). All v6+ versions are React-only.
 >
-> **Current production version: `v10.129.0`** (consumer)
+> **Current production version: `v10.151.0`** (consumer)
+> **How releases are numbered:** [`docs/VERSIONING.md`](../docs/VERSIONING.md) (from v10.144: one `##` per minor, each release a `###` under it).
 > **Live URL:** https://vyact.app
 > **Money Map mode:** retired in v10.121.0. Every build's account pickers read the household's accounts.
 > **Next planned: see Roadmap at the bottom.**
@@ -21,6 +22,720 @@ The numbering history has some non-monotonic stretches that we keep documented h
 | v7.0 / v7.5 | Shipped before v6.2 (chronologically) | The v7.x line was a **major-feature track** (Onboarding, EMI, Recurring, Notifications, Planner, Chat) that ran in parallel with the v6.x **integration & polish track**. Going forward we abandon the parallel-track scheme — every release is on a single increasing number from v6.4 onward. |
 
 ---
+
+## v10.151 — A home page that says what Vyact does (and a fair test of it)
+
+### v10.151.0 — Landing A/B test: “No more ‘where did all the money go?’” *(2026-12-12)*
+
+The owner's Rupewise review and the perception-first strategy found the home page hid most of what Vyact does. A second
+home page now runs against today's, and the numbers decide.
+- **Variant B:** the headline names a feeling every household knows, “No more ‘where did all the money go?’”, and the
+  page shows Vyact doing three jobs instead of listing features:
+  - *it keeps track for you*: on Android, your bank's text messages become entries you confirm, and the message never
+    leaves your phone;
+  - *it speaks up before it's too late*: reminders before bills and budget limits, the daily allowance, the month's
+    recap;
+  - *it answers like someone who knows your money*: an Ask Pip sample you can tap.
+
+  The hero plays a short loop: a bank text, then an entry, then a partner seeing it, then Pip answering. It shows as a
+  still strip with reduced motion. “Try the demo household” sits beside “Start free”, and Learn moves up. WhatsApp
+  isn't advertised (number linking isn't open to everyone yet).
+- **The test:**
+  - **Split:** `/` is split 50/50 at the edge by GrowthBook (`middleware.js`, feature `landing-thesis`), so the page
+    never flickers.
+  - **Measurement:** GA4 records `experiment_viewed` and the variant on every call-to-action click, and B's sign-up
+    links carry `_b`.
+  - **Safety:** crawlers always get today's page. `?lv=a` or `?lv=b` shows either one for review. If GrowthBook is
+    slow or not set up, everyone gets today's page.
+  - **Starting it:** it ships dark, and starts when the GrowthBook client key is set and the experiment is running.
+- **Cookies:** the Cookies page lists the three cookies the comparison uses (a random ID, the version, the
+  comparison), set only while it runs.
+
+## v10.150 — Fix it where you see it, and progress you can feel
+
+### v10.150.1 — Pip, after the owner's review of their own chats *(2026-12-11)*
+
+Thirty conversations since 24 Nov, reviewed; the wrong answers fixed in code, not left to the model.
+- **Loan figures agree.** A list of loan payments shows each payment once (interest + principal) and adds up to the
+  same total Pip gives; "this doesn't match" re-works the previous question from your entries, says so, and never
+  claims the figures agree.
+- **The question asked is answered.** "Show me all…", "list…" and "what were the … payments" get the entries; "advise
+  a payback plan… daily 1k?" gets a payoff plan; "bills this month" covers the month, loan payments included; "what
+  date is today" gets the date.
+- **A payoff planner.** Extra a day, week or month becomes a monthly prepayment on the loan that costs most (or your
+  chosen strategy), with when each loan clears and the interest saved, and why the plan starts where it does.
+- **Loan payments are commitments.** Never "above usual", never the "biggest rise", never a place to cut; "why so
+  high" names a loan that's new in your records or a prepayment. Cut-back tips need a habit, not one purchase, and
+  early in a month Pip looks at last month instead of saying "no spending".
+- **Your words decide the day.** "Yesterday", "today", "last week" (even "let week") and "the last N days" win over
+  a misread date.
+- **Smaller:** a debt you mention that isn't recorded is offered to be added; an overdraft takes its lender's name
+  and its rate from the interest you pay; the month review no longer mixes saving and spending; chips use names,
+  not ids.
+
+### v10.150.0 — The open v10.149 items *(2026-12-11)*
+
+- **Pip's proposal is edited on the card.** Amount, category and date are chips: tap one, change it right there,
+  Save. No trip to the form to fix one detail; "Edit in form" and the saved receipt carry what you changed.
+- **A debt milestone, once.** After a payment, Debts marks real progress with one calm card: a loan paid off, a loan
+  half paid off, or a clear date that moved sooner (for the loan that clears last: "Your debt-free date moved 2
+  months closer"). One per visit, never repeated, and nothing for loans paid off long ago.
+- **Reports names a range that ends today.** Day over a long range shows "Last 60 days" in the picker and above the
+  chart; a longer custom range reads "Since 3 Feb 2025".
+- **"Loan payment" everywhere.** The loan category is named the same for every household, in the app, in Pip's
+  answers and in WhatsApp. Entries and budgets keep their category; "EMI" stays where rupee households see their
+  instalments.
+
+## v10.149 — Faster, kinder to use, and it feels shared
+
+### v10.149.0 — The interaction audit and the owner's critique, done *(2026-12-11)*
+
+**Your critique, fixed (and the same problems elsewhere)**
+- On a phone, search always has a way back: Cancel (or Esc, or leaving it empty) folds Transactions search back to
+  its icon, and the search-everything sheet has a Cancel too.
+- Reports does what the period tab says: Day over a long range picks Day and narrows the range to the last 60 days,
+  saying so; a range too long for a period explains why and offers the way back.
+- Search fields are the size of a field: Help search is one box at the top; placeholders fit and are global.
+- The entry form shows its fields without "More details": Who appears when there is more than one person, and
+  leaving an entry out of the totals is one switch. The date says Today or Yesterday, times follow your format
+  (2:38 PM), and the form starts higher.
+- Lists say a thing once: ⋯ menus are the icon alone (no "⋯ More" on every row), spending outside a budget is
+  one calm group with its total and "Add them to the budget" (it was a red "over · not planned" row and bar per
+  category, on Budgets and the Dashboard), and the pace chart's limit is a dim reference line. Red now means past
+  a limit, nothing else.
+- Expense amounts are plain text with their "−" sign, on Transactions, the Dashboard, Recurring, Reports and Net
+  Worth's liabilities. Income stays green, investments honey, transfers blue, and red is kept for what is actually
+  off: a budget past its limit, a negative net, money you owe, an error.
+- Debts on a tablet or small laptop: the payoff list and the loan card stack until there is room for both (the card
+  was squeezed to one word a line between 1024 and 1280 px).
+
+**Quicker**
+- Select on Transactions (or hold an entry on a phone): change the category of many entries, or delete them, at once.
+- A new entry starts with the account you usually use for it.
+- Pull down at the top of a list on a phone to fetch the latest.
+- Share a receipt or a bank message to Vyact from another app and it waits in Pip's box; budget alerts and bill
+  reminders carry an Add expense button.
+
+**Kinder**
+- Deleting a budget, a schedule, a saved view or entries from a list happens at once with Undo, instead of a question.
+- A light vibration when you save or miss something (Settings → Vibration turns it off).
+- A slow first load says so after 10 seconds, with Try again.
+- Any notification can turn its kind off from its ⋯ menu, with Undo.
+
+**Shared, and with an ending**
+- "In your household" on the Dashboard: what the others added this week.
+- In the first week of a month, the month just closed is summed up once: in, out, kept and where most went, ending
+  on next month's budget.
+
+**For everyone**
+- At 200% text, pages reflow instead of scrolling sideways; entry names take two lines; focus returns to whatever
+  opened a sheet.
+- Lessons speak your currency (rupee examples read in yours), and India-only lessons stay with rupee households.
+- One set of corners and three tint strengths across the app; the phone header names the section in full.
+- Help explains the shortcuts and the faster ways.
+
+## v10.148 — Honest month figures, one way to fill in a form, one search, and an app that moves like one
+
+### v10.148.1 — Notifications that say what they mean, and 45 more tests that run *(2026-12-10)*
+
+**Notifications**
+- A fixed bill paid in full is shown as done ("Rent / Mortgage paid for December · nothing left to do"), in green and
+  with no buttons, instead of "Needs you" in red. Only spending **over** a budget needs you; nearing or using up a
+  budget is a heads-up.
+- Every notification says when it arrived ("12m", "3h", "Yesterday", "5 Oct").
+- On phones the notification sheet comes up from the bottom, like every other sheet.
+
+**Smaller fixes**
+- The Insights reel's arrow under "Swipe up" points up.
+- Setup offers to invite the people you share money with (households, signed in), without getting in the way of
+  logging the first spend.
+- Printing a page prints the page: no top bar, tabs or floating buttons.
+
+**Tests**
+- Lane A now runs locally (Playwright's own browser installed), and 45 of its 77 placeholder tests became real ones:
+  recurring schedules, splits, notification switches, debt payoff order, investments, net worth, reports, money
+  precision, time zones and scale (5,000 entries). Household tests that need an account are marked as cloud tests.
+
+### v10.148.0 — The design audit and the Pip / search / motion review, done *(2026-12-09)*
+
+**The month, honestly**
+- The Dashboard says **"Income so far"** and **"Spent so far"**, with where spending is heading by month-end. The
+  savings rate, its tip and Pip's banner judge the month it is heading for (spending so far + bills still due +
+  everyday spending at its daily rate), not the first days of it. The cash-flow chart marks the current month "in
+  progress" and leaves it out of the average.
+- The greeting says how the month is going ("Good morning, Alex — on track this month").
+- Insight cards state the change; what a term means sits behind an ⓘ.
+
+**Forms**
+- Every form has the same shell and footer: **[Cancel] [Add budget]** (or "Save changes"), Delete under an edit. The
+  recurring schedule form moved to it too.
+- What is missing is said **under the field, after Save**, and focus moves there. No form disables Save without a
+  reason, shows an error before you type, or lets you save a ₹0 budget.
+- Budget: six categories first ("Show all 18"), empty fields, Suggest as a chip, and a month that already has a
+  budget says "· edit". Loan: "Add a loan or money owed", in loan-letter order, with the **monthly payment calculated**
+  from amount, rate and tenure and a one-line summary. Schedule: no category chosen for you, plain words ("Same
+  weekday", "After a number of payments"), and **Transfer** (savings sweeps). Split: tap household members or past
+  people; an email is only needed to notify. Account: "Add account", Bank or wallet / Credit card.
+- Dates in forms show in **your date format** (no more "12/09/2026"). Labels read in sentence case; focus is teal.
+
+**For households anywhere**
+- Payment modes and examples follow the household's currency: no UPI or Net banking outside India; **Check / Autopay
+  / ACH** in the US, **Direct Debit / Faster Payments** in the UK, **SEPA** in the euro area. "EMI" only in rupees
+  ("Monthly payment" elsewhere). Rupee households see lakh/crore in short figures too.
+
+**Search**
+- The search at the top finds **pages, your entries and "Ask Pip"** in one place (on phones, from the 🔍 in the app
+  bar). Transactions explains results ("5 entries for “groceries” · −$1,114"). No keyboard hints on touch screens.
+
+**Pip**
+- "How am I doing this month?" answers with the month's verdict, not a balance sheet. "What bills are left this
+  month?" answers for the month. Dates in words ("27 Dec"), the shop you named is kept ("at More"), no stock opener,
+  shorter answers, and "can I afford it?" takes off the bills still due this month.
+- Four examples to start (the rest behind "More examples"); no rating thumbs under a card to confirm.
+
+**Feels like an app**
+- Pages slide in and out (and crossfade between tabs), the selected tab slides, sheets drag down to close, rows
+  darken on press, swipe on a phone (right to edit, left to delete), a saved entry washes in, Pip's card collapses to
+  a receipt when saved, and money only counts up when it changed. Every motion respects Reduce motion.
+
+**Lists without clutter**
+- Transactions are grouped **by day** inside each month ("Today · Wed, Dec 9"), so a row no
+  longer repeats its date and never cuts off mid-word; who added it is an initial. Schedules and loan payments show
+  the next date under the amount; Dashboard, Splits, Pip's cards and search use short dates ("Today", "Fri", "Nov 20").
+- Each month says **In** and **Out** instead of one net; a day shows what it spent only when it has two or more
+  spends; amounts line up on one edge; the row opens on a click (a quiet › on hover) instead of a pencil over the
+  name; and how an entry was paid stays in the entry, not the list.
+
+**From the Android review (8 Dec)**
+- Net worth is **one bar**: what you own, split into what you owe and what is yours (three bars put the labels under the
+  wrong bar on a phone). The demo's Households page talks to people, not developers.
+- Plain words instead of the data model: "Paid from each loan's page", "A scheduled bill isn't paid until it posts",
+  "Based on what you've recorded", "Today's balances, not past values", "Highest interest rate: pay this first",
+  "spend up to $X a day to stay on budget", "How this is worked out ▸" (it now shows it opens), Backup & export.
+- No Edit / Delete beside the budget headline (Delete sits in each card's ⋯), "Cash can't be below zero. Reconcile?",
+  "Default" beside the ★, no "0% invested" card for a household that already invests, the reel's arrow points up,
+  "No one" instead of "0 people", a clearer bell, a real New chat button, page dots on the dashboard cards, and the
+  household badge no longer covers your initials.
+- Money reads as one figure: "+$6,961" and "−$214" no longer show a gap after the comma or the minus (digits stay
+  monospaced, so columns still line up).
+- **Ask** no longer looks selected when it isn't: the word is neutral like the other tabs and only its ✦ stays coral; it
+  takes the selected look while Pip is open (phone tab bar and the desktop Ask button).
+- One icon style for the app itself: Settings rows, the date field, warnings, status marks and empty screens use line
+  icons; emoji stay for your own things (categories, accounts, bills, household type).
+- One type scale and one icon scale: every text size is one of eight steps (11 to 32, in rem so it follows your
+  device's text size), and every icon is 14, 16, 20, 22 or 48 with one stroke (heavier only when selected).
+- On desktop each page uses its width for its job: list pages (Bills, Budgets, Debts, Splits) keep their summary in a
+  panel beside the list; Settings and Help get a section menu beside one readable column; Households is one column;
+  Pip shows this month's figures beside the chat on wide screens. Phones are unchanged.
+- **A new landing page**: "Run your home's money together." with the app's own month beside it, true facts only
+  (12 currencies, 100+ free lessons, never sold), "three apps, or one shared home", how setup works, Pip, who it's
+  for and how your data is kept; Start free, or try a sample household first. Same frame as the app, so nothing
+  jumps on the way in.
+- **One search for everything**: the search box looks through entries, bills, budgets, accounts, loans, assets, Help
+  and Settings at once, grouped by tab with a count and "See all" ("car" finds the car loan, its payments, the car
+  and the card). It opens on quick actions and your recent entries instead of a list of pages.
+- Sharp video thumbnails on the landing page and every lesson (the Short's own vertical frame, not a stretched
+  landscape crop), and the landing FAQ uses the full page width in two columns like the sections around it.
+- Learn, the For pages, About and Private now share the landing page's frame, header and footer: the same width and
+  edges (nothing jumps between pages), a readable "Family budget app" under the logo, labels in sentence case, one
+  button label (Start free) and one tagline.
+- The public pages now look like one site: section headings sit on the left (only the opening line and the closing
+  call to action stay centred), cards share one style, the For pages show their questions in two columns on wider
+  screens, the video tiles stay a readable size, and the main heading is the same size everywhere.
+- A new picture appears when a Vyact link is shared: the current line, "Run your home’s money together.", with an
+  example household’s month. Shared links and search results also use one description of the app.
+- Clearer landing page wording: what makes Vyact different from other budget apps, that only the owner can delete a
+  household, and no claims about bank connections.
+
+**A setup that gives back first**
+- The welcome asks for nothing: one promise and one button. The currency is picked beside your pay amount instead.
+- The last screen answers what you said matters, with your own figures ("Put $640 aside on payday", "About $144 a
+  day for the rest of the month", "Add the loan or card you want to clear").
+- Setup ends on **Log today's first spend**; Go to my dashboard is still one tap away.
+
+## v10.147 — One answer about your month, the same words everywhere, and easier to read
+
+### v10.147.1 — Readable status text in light mode *(2026-12-09)*
+
+- **Selected tabs are readable in light mode.** The selected filter tab (All / Month / For You…) used a coral at
+  4.1:1 on its tint; the light theme's coral text is now #9E3D32 (5.1:1 on the tint, 5.6:1 on the page). Dark mode is
+  unchanged.
+- **Found with a real household, not the demo:** the top bar's selected section (Track / Plan / Analyze), positive
+  totals on the Dashboard, card balances on Accounts, the net-worth impact line and bill statuses ("Posts
+  automatically") coloured their TEXT with the status fill colour — 2.6–2.8:1 in light mode. They now use the text
+  shades (good / warn / crit / info), which equal the fills in dark mode.
+- A test now works the ratios out from the theme's own colours and refuses a fill colour used as text.
+
+### v10.147.0 — Fixes from the UX audit *(2026-12-09)*
+
+From the UX audit of 8 Dec 2026 (Downloads/vyact-ux-audit-2026-12-08.md, findings A–H).
+
+- **One answer about your month.** The Dashboard banner, the Budgets badge and its "lands … under/over" line, and the
+  Insights forecast now read ONE projection (`monthOutlook`). A bill paid on the 1st (rent, a mortgage) counts once
+  instead of being stretched across the month, bills still due are added, and everyday spending is projected at its
+  daily rate. Early in the month a household that was fine used to see "You're running hot" next to "on pace" and
+  "lands $5.4K over"; now they all agree (on track, close to the limit, or heading over).
+- **The same words everywhere.** One name and one precision for each figure (`lib/glossary`): "Savings rate" (was
+  also "kept" and "Kept this month"), "Cash available" (was "Liquid assets" and "Available cash"), "Months covered",
+  "Debt-to-income" (was "DTI"), "Debt-to-assets", whole percentages on summary cards. "EMI" is shown to households
+  in rupees; everyone else sees "loan payments".
+- **Colours that mean what they say.** A budget spent exactly to its limit is amber, not red; Pip's good-news banner
+  is green, not a warning colour; Accounts says "All balances checked" instead of an amber "Needs your attention".
+- **Form errors where you look.** Saving an entry with something missing marks every missing field under it at once
+  (amount, category, account), moves focus to the first, and reads it to screen readers.
+- **Easier to read and use.** Faint text is darker in light mode and lighter in dark mode (4.5:1 or better); nothing
+  is smaller than 11px; a "Skip to content" link comes first for keyboard users; the policy sheet opens on its heading,
+  and the install prompt waits until it is answered.
+- **Clearer wording.** Page buttons read "Add budget", "Add loan"… with a + icon; dates read "Jan 8, 2027" and
+  "Dec 2026" (Insights and loans showed raw dates); Pip's box says "Ask about your money…", and when Pip is off it says
+  what still works; theme names no longer say "Aurora"; onboarding says "Pip".
+- **Phones.** The header's add button names what it adds ("+ Budget"), so it is not mistaken for the tab bar's +;
+  the entry type selector says "Invest" (it broke mid-word); the amount sits beside its currency symbol; Pip's message
+  box stays at the bottom; a small debt shows as a visible bar on Net Worth.
+- **Demo household:** its ids are the same on every load, so its budget alert no longer repeats.
+
+## v10.146 — Bank messages from the Android app, finished on WhatsApp
+
+### v10.146.0 — Bank messages from the Android app, finished on WhatsApp *(2026-12-08)*
+
+Built as v10.140.0 (PR #276) and renumbered at release.
+
+- **Fix: Reports keeps the range you picked.** Choosing a range and then a grouping quickly ("This month", then
+  "Day") could put the old range back, so Day stayed unavailable. Since React Router 7 (v10.145.1) a URL change
+  lands a moment later; every change is now built on the latest choice.
+
+
+The server half of the Android app's bank-message detection (owner, 3 Nov 2026). The phone reads each new bank, card
+or UPI text message, asks for the details it cannot read (category, account and how it was paid, what it was for) and
+saves nothing until the person confirms. This release lets the ones left unfinished be finished on WhatsApp instead.
+
+- **`sms-fallback` (new Edge Function).** A registered phone sends its unfinished items here with its own key. Only the
+  parsed fields are kept (amount, spent or received, merchant, when, account digits, how it was paid, and any answers),
+  never the message text; another currency is refused (nothing is converted). The phone can read back and close its
+  own items, so nothing is asked twice.
+- **"REVIEW" on WhatsApp** walks the waiting items one at a time and asks only what is missing: category, account,
+  how it was paid (when the account has more than one way), and what it was for. Then "Save it?" — YES saves it
+  (`sms_review_save`: one entry, the account by id, the note included, never twice), EDIT starts it again, SKIP leaves
+  it for later, IGNORE drops it, DONE ends. A category is a real one of the entry's type, never Loan / EMI.
+- **The evening prompt** ("You have three bank messages from today that still need a few details") is a new utility
+  template, **not submitted yet**: until Meta approves it, the phone is told `template_not_approved` and REVIEW works
+  on its own. "STOP SMS" mutes it.
+- **Database (migration `20261208120000`).** `sms_devices` and `sms_review_items` (server-only); `register_sms_device`
+  / `revoke_sms_device` for the app; closed items deleted after 7 days and all after 8 (`run_retention`); leaving the
+  household and "Erase all data" remove them; the `sms_review` question kind and the `sms` topic.
+- **Privacy Policy (2026-11-21).** Says what bank-message detection reads, that the text never leaves the phone, what
+  is sent when the WhatsApp option is on, and how long it is kept. Everyone is asked to accept the new version.
+- **Tests.** `smsReview` (the conversation's rules), `smsReviewSql` (every migration replayed: register, save,
+  retention, leaving), `smsFallbackHandler` (the Edge Function); the erase test now reads the newest definition of
+  `erase_household_data`.
+
+## v10.145 — Pip understands Hinglish and shorthand better, and every forecast says what it rests on
+
+### v10.145.2 — Pip says when it is busy, and four fixes from the eval *(2026-12-08)*
+
+The model provider allows this account 10 calls a minute (AWS case 179544932700649 asks for the standard 200).
+
+- **Busy, not broken.** A call the provider throttled is retried once after 1.5–3 seconds (the app and WhatsApp).
+  Still throttled, Pip says "Pip is busy right now. Try again in a minute." instead of "I can't reach the assistant".
+- **The eval page** paces itself at 9 calls a minute and has a **Quick** run: every question once, about 13 minutes.
+- **"Yesterday", "yday", "kal"** date a new entry even when the model leaves the date out.
+- **A category with no entries** ("why does it say rent is below usual?" with no rent) is answered plainly, with
+  no model call, instead of talking about another category.
+- **"That was confusing, rephrase"** re-answers the earlier question, in three sentences or fewer.
+- **Classifier rules** for "show my loans and EMIs", "am I overspending any budget", "where did most money go",
+  "my card bill shows 12400 due", "any double payments?", and "go through my messages and add transactions"
+  (which Pip can't do).
+
+### v10.145.1 — Pip never uses a free model *(2026-12-07)*
+
+- The free OpenRouter model (Nemotron) that sat switched on below Bedrock Nova Lite is switched off for good.
+  It was never used (Pip serves only the top row), but turning Bedrock off would have sent every Pip question
+  to a free endpoint that may log or train on prompts. The database now refuses to switch on any `:free` model
+  (`ai_model_configs_no_free_models_chk`), and the model router never picks one even if it were switched on.
+- **Security:** React Router 6 → **7.18.7** in the app and the admin app. December's advisories rated an open
+  redirect high and no 6.x fix exists (docs/SECURITY_AUDIT_TRIAGE.md). Pages and links work as before; React now
+  has its own cached chunk, so the app entry stays under its budget.
+
+### v10.145.0 — Fixes from Pip's first live eval *(2026-11-23)*
+
+The first live run of the Pip eval (understanding 89%, answers 80%) found these; each is fixed and tested.
+
+- **Hinglish and shorthand.** "is mahine", "pichle mahine", "is hafte", "kal", "aaj", "yday" are read as the period
+  or day they name ("is mahine kitna kharcha hua?" used to get "I can't do that period"). Category words in plural
+  and Hinglish count: "restaurants", "eating out", "bahar khana", "kirana", "bijli", "utilities".
+- **A lookup that names a category in its words** ("dining spend this month?", "utilities entries with dates")
+  answers for that category even when the model leaves it out.
+- **Requests read correctly.** Pip's classifier now has rules and examples for: a SIP ("5000 SIP"), money received
+  (an invoice paid), a shared bill ("Sam owes me half"), a monthly bill without "add", "I have 26 rupees cash", a
+  UPI payment to a phone number, moving an entry to another account, "which account paid", invites and account
+  deletion (Settings), and "best SIP fund" (never picked).
+- **Amounts.** A new debt and a stated balance are checked against the person's own words like every other amount:
+  "9 lakhs" read as 90 lakh is recovered as the 9 lakh they said; an amount they never said is asked for.
+- **Forecasts say what they rest on.** If the answer leaves it out, Pip adds the basis and what it assumes, or, for
+  a household with less than a month of entries, that this is a rough guide. "Say it more simply" is at most
+  three sentences. Answers never rename a category (loan EMIs are never "rent"), never say "₹0 above usual", and
+  don't judge spending unless asked.
+- **Eval:** the bank accepts four readings that are as right as its own; the test households pay the maid from the
+  bank, so cash no longer runs below zero.
+
+## v10.144 — Pip corrects or deletes an entry you already recorded
+
+### v10.144.2 — Pip eval paces its calls *(2026-11-23)*
+
+The first live Understanding run sent four calls at once and the model provider throttled 296 of 460 within
+about 180 ms (spaced calls all succeed). The staff eval page now makes one call at a time, at least 1.2 s apart,
+retries a failed call after 2, 4 and 8 seconds, and shows the function's own error; `pip-eval` logs the error code.
+A staff tool: nothing changes for customers.
+
+### v10.144.1 — Pip eval: a question bank and three checks *(2026-11-23)*
+
+A patch under the new versioning rules (docs/VERSIONING.md): a staff tool, nothing changes for customers. The rules
+themselves ship here too.
+
+
+Pip is one assistant for every customer, improved through its shared skills. This measures them (docs/PIP_EVAL.md).
+
+- **Five made-up households** with known numbers: a family of four in India (₹), a young couple in the US ($), a
+  single parent on freelance income in the UK (£), a retired couple in India (₹), and a new user with 12 days of data.
+- **A question bank**: 115 questions across nine skills, about 490 wordings (casual, Hinglish, typos, pasted bank
+  messages), each with its ideal reading and what Pip must produce. 25 are marked GAP: the answer is defined, Pip
+  can't give it yet, so the bank is also the roadmap.
+- **Three checks.** Facts (no model, every PR in CI): the right outcome, card, reply and facts for every non-gap
+  question — 90 of 90 today. Understanding and Answers run the production model from a staff page
+  (`/staff/pip-eval`, linked from Settings › Pip's answers) through `pip-eval`, a staff-only function: Pip's own
+  prompts, no customer limits, nothing counted as customer usage, made-up households only. Bars: facts 100%,
+  understanding 90% per skill (boundaries 100%), answers 80%; a person reads ten sample answers.
+- Found by the bank on its first run: a pasted bank message for a scheduled bill (Jio) asks for the category instead
+  of matching the bill (now a GAP case).
+
+### v10.144.0 — Pip corrects or deletes an entry you already recorded *(2026-11-23)*
+
+The first of the next Pip batch (owner, 23 Nov): fixing a mistake was the most common thing a household would ask
+Pip for, and it could not.
+
+- **"That 4,500 at DMart yesterday was groceries, not shopping."** Pip finds the entry from your words (the shop,
+  amount, day, category or account) and shows it on a card with the change as was → now: name, amount, date,
+  category and the account it was paid from. Adjust anything, then Save. Undo puts it back.
+- **"I typed 1200 for chai, it was 120."** The wrong amount finds the entry, the right one is the change; a new
+  amount must be in your own words, as everywhere in Pip.
+- **"Delete the duplicate Swiggy order."** Two lookalikes (same amount and name, within three days) are offered
+  with the one added later picked. Delete asks a second time, in the transaction form's own words; Undo records it
+  again.
+- **More than one fits?** The latest four are offered to choose from. **"Delete the last entry"** is the one added
+  last. Nothing to go on, or nothing found, and Pip asks for the shop, amount or day.
+- **A split, a loan payment, a transfer or an investment** is shown, but opens its own form: other entries move with
+  it there.
+- The entry is found in the app; its description never goes to the model, and the reply above the card is written
+  by the app. On WhatsApp, Pip points to the app for the change.
+
+**Learnings from the owner's Pip conversation of 23 Nov** (after v10.143.0 went live):
+
+- **"Paid my Jio Fiber bill on Saturday, 21st Nov"** was offered as paid today. The Mark paid card now records the day
+  you name (it has a Paid on field you can change). Already recorded on another day? Pip offers that entry with its
+  date corrected instead of a second one.
+- **"The payment was done on 21st Nov, not today"** asked for the amount. A correction right after something was
+  recorded is now about that entry: the one named a turn earlier, or the one just added (only in the last day).
+- **"Show the most recent transaction", "current month transactions", "where did I spend on utilities and when?",
+  "where is the Jio bill recorded?"** got category totals, and once an invented date. They now get the entries
+  themselves: day, name, amount and account, newest first, with the total when filtered. Written by the app.
+- **Comparisons read clearly**: this month's figure, then the usual one, then the difference ("₹17,000 this month;
+  usually ₹22,709, so ₹5,709 less"), never a difference beside the wrong figure.
+- **"That was confusing, rephrase"** re-answered with more figures. It is now answered again in at most three short
+  sentences.
+- **"Can I upload my bank statement?"** gets its own honest answer: a statement file can't be read yet; paste one
+  message or line at a time.
+
+## v10.143.0 — Pip remembers the conversation, says what it can't do, lists debts and marks bills paid *(2026-11-23)*
+
+From the owner's own Pip transcript of 22 Nov (the staff transcript in v10.141.0): the fixes for every reply that
+went wrong there.
+
+- **Pip remembers the conversation.** The last two exchanges go with each message when Pip works out what was meant,
+  so a follow-up ("the amount is in the schedule", "yes", "it was 1179") continues the request before it. An amount
+  still has to be one the person typed, in this message or an earlier one; Pip never takes a figure from its own
+  reply. New chat starts fresh.
+- **"I can't" comes first.** Asking Pip to read SMS, emails or a bank account is answered plainly, with what works
+  (paste a bank message into the chat, or say what you spent), and no model writes it. Asking to pay or send money,
+  or to pick investments, is answered the same way. A request to add something to your records (an overdraft, a
+  loan) is never read as a question.
+- **No more "I cannot answer for the period you asked about"** for a message that named no period: "interest on the
+  5th" is not a period.
+- **Feedback is heard.** "That wasn't what I expected" gets an apology and a question about what was wanted, not the
+  list of what Pip does.
+- **"List my debts and the EMIs" lists them.** Every debt, largest first, with what's left, the rate, the EMI and the
+  next payment; the total and the monthly EMIs; what's owed to you. Written by the app, not the model (a debt's
+  name never goes to the model). When card balances make the overall figure larger, it says so. Payoff strategy
+  only when asked.
+- **"I paid the Jio bill" marks that bill paid.** Pip finds the scheduled bill, offers a Mark paid card with its
+  amount and account, and records it on the day it was paid, early included, under that payment's own id, so it can
+  never be recorded twice. Already recorded (by the schedule, or a matching entry in the last five days)? Pip says
+  so instead. Undo is offered.
+- **An overdraft or credit line is a debt type.** "Bajaj overdraft, 9 lakhs used, 12,450 interest on the 5th" becomes
+  a Line of Credit with what's used, the monthly interest and the next payment date; the rate is asked for rather
+  than saved as 0%. The credit limit isn't tracked yet. Every debt card now shows its type.
+- **Tone.** Pip opens by showing it understood the question, answers exactly that (every item when asked for a
+  list), and adds no strategy or tips nobody asked for.
+
+## v10.142.0 — One WhatsApp template per message, and two alerts only for marketing opt-ins *(2026-11-22)*
+
+The owner reviewed WhatsApp Manager's templates (3 Nov 2026): get rid of the duplicates, and have the app use only one
+version of each message.
+
+- **Duplicates deleted at Meta:** the 19 `_v2` copies from 27 Oct. Meta's own `hello_world` sample can't be deleted;
+  nothing sends it. The three Marketing `_v2` copies (`weekly_summary`, `affordability_reply`, `whatsapp_welcome`) are
+  deleted once this release is live, because the app before it could still send them.
+- **One version in the code:** the `_v2` switch (`TEMPLATES_V2`, `versionToSend`, `family`) is gone.
+  `weekly_summary`, `affordability_reply` and `whatsapp_welcome` keep their September wording and stay Utility, so
+  everyone keeps getting them (a Marketing copy reaches only marketing opt-ins; off by default, so a new number would
+  have had no welcome).
+- **Fix: two alerts went to people who hadn't opted in to marketing.** Meta reclassified the 28 Oct edits of
+  `budget_threshold_alert` and `recurring_auto_logged` as Marketing and kept them after review. The app still treated
+  them as Utility. They now go only to marketing opt-ins. They carry no "Reply STOP" line (the owner chose not to
+  send them back to review for one); STOP BUDGETS and STOP RECURRING still work.
+- `affordability_reply`'s text still says ₹, so its card goes to INR households only; the others answer as text.
+
+## v10.141.0 — Pip makes changes you approve in the chat *(2026-11-21)*
+
+The owner asked for Pip to do more than record expenses: edit accounts, reconcile balances, create transactions, debts
+and splits, always after the person approves (21 Nov 2026). Pip still writes nothing on its own: it shows a card in the
+chat, and the change is made only when the person taps Confirm.
+
+- **New things Pip can propose:**
+  - **An account's real balance** ("my HDFC balance is 45,000"): the card shows Vyact's figure, the stated one and the
+    adjustment, and asks a second time. It posts the Reconcile sheet's adjustment, never a transaction.
+  - **An account change**: rename it, make it the default, archive it (asks a second time) or restore it. Undo is offered.
+  - **A new debt** ("I owe Ravi 5,000", "borrowed 2 lakh from dad at 8%", "Priya owes me 1,500"): name, amount, rate,
+    EMI and next EMI date are editable on the card. Undo is offered.
+- **Saved in the chat instead of opening a form:**
+  - **Splits**: pick who and which account on the card. A cloud split names every person and email before it is shared.
+  - **Transfers**: pick From and To on the card.
+- **One place each:** the Split form and the loan form now build through `lib/splitBuild.ts` and `lib/debtBuild.ts`,
+  the same builders Pip's cards use, so the rules cannot drift.
+- Every card needs the same permission the app asks for, and has Edit in form and Cancel.
+- On WhatsApp, a proposed change is not offered; the reply points to Pip in the app.
+- **Ask Vyact:** the Show / Hide examples button is gone once a chat has started; New chat brings the examples back.
+- **A staff Pip transcript (owner, 22 Nov 2026).** Pip's turns are still never stored, with one exception: a staff
+  account can switch on Settings › Pip's answers › Keep my Pip transcript. Their own questions, Pip's answers and what
+  they did with its cards are kept 30 days (`ai_transcripts`, purged by the nightly retention job) for the owner to
+  review what Pip is asked. The server decides who is kept; switching it off deletes what was kept, and erasing a
+  household's data erases its rows.
+
+## v10.139.0 — The redesigned WhatsApp copy goes into the live templates *(2026-10-28)*
+
+The owner chose to edit the live templates in place rather than run the `_v2` copies beside them (28 Oct 2026). Nothing
+changes in the app itself.
+
+- **19 live templates edited in WhatsApp Manager** to the redesigned copy (one fact per line, neutral emoji markers, the
+  key amount in bold). They are back in Meta's review; the owner accepted that while few people use WhatsApp.
+- **Their text no longer says ₹.** Each amount carries the household's own symbol (`templateMoney`), so once approved
+  every alert, digest and summary reaches households in any currency.
+- **Three as Marketing `_v2` templates:** `weekly_summary`, `affordability_reply` and `whatsapp_welcome`. Meta's
+  pre-check files their redesign as Marketing and keeps an approved template's category, so each is a new template.
+  `guardedSend` sends a `_v2` only to someone who has opted in to marketing; everyone else keeps the original wording,
+  so nobody stops receiving them.
+- The 19 `_v2` copies submitted on 27 Oct (v10.138.0) are superseded and never sent.
+
+## v10.138.0 — Friendlier WhatsApp messages, in any household's currency *(2026-10-27)*
+
+The owner asked for the WhatsApp templates to be easier to read (the design board's redesign, 27 Oct 2026). Nothing
+changes in the app itself.
+
+- **19 redesigned templates submitted to Meta** as `<name>_v2`, beside the approved originals: one fact per line
+  behind a neutral emoji, a blank line before the explanation, the one key amount in bold. Each keeps its original's
+  values in the same order, its header image, footer, buttons and category, so consent, mutes, de-duplication and
+  button taps work as before. The bodies are in `docs/WHATSAPP_TEMPLATES.md`.
+- **No gap while Meta reviews them.** A `_v2` is sent only once its name is on `WHATSAPP_APPROVED_TEMPLATES`; until
+  then the original goes. Taking the `_v2` name off the list rolls back at once (`versionToSend`).
+- **Amounts carry their own currency.** Every amount a template sends is written by the app's `fmt` in the
+  household's currency ("₹1,540", "$64", "64 €"), and the `_v2` bodies have no ₹ of their own. Once approved, the
+  alerts, digests and summaries reach households in any currency; they were INR-only. The originals' text says ₹, so
+  until then they go to INR households only, as before.
+- **Three templates keep their current copy.** Meta's pre-check files every redesign of `weekly_summary`,
+  `affordability_reply` and `whatsapp_welcome` as Marketing, and Meta rejects a template submitted against it. The
+  same check is why the Utility redesigns have no "Tap below" line and no 🎉 / ✅.
+- `whatsapp-notify` takes amounts with their symbol and an optional `currency` (else it reads the household's). The
+  owner scripts (`templates-status.mjs`, `templates-submit.mjs`) know the `_v2` templates too.
+
+## v10.137.0 — The tools that build and ship Vyact are pinned *(2026-10-26)*
+
+Supply-chain hardening (owner decision 26 Oct 2026), after Node.js's 21 Oct security release and the 2026 npm worm
+waves. Nothing changes in the app. Ships with admin v1.6.2.
+
+- **One Node, patched, everywhere.** `.nvmrc` names Node 22.23.4 (the release with the October fixes) and every
+  workflow reads it. CI had been on 22.20.0, and yesterday's Deploy on 22.23.3.
+- **No package runs an install script** on a developer's machine, in CI or on Vercel (`.npmrc` in react/ and admin/):
+  the worms spread that way. The landing pre-render and the build's checks now run inside `npm run build`
+  (`scripts/build.mjs`), because npm skips hooks under that setting; the build and `npm run build -- --mode test` are
+  unchanged.
+- **Every GitHub Action is pinned to a commit**, not a tag someone could move.
+- **Dependabot waits a week** before proposing a new version of anything.
+- **The lockfiles are checked for known-malicious packages** (OSV) whenever they change and every Monday. Today: 808
+  versions checked, none malicious.
+- The repository-files check from v10.136.0 now runs in CI too (it ran only locally).
+
+## v10.136.0 — Housekeeping: the unused ingestion pipeline parked, an unrun test now runs, stale docs corrected *(2026-10-25)*
+
+Track Q, part 8 (audit XC-ARC-07, BE-PIP-04, XC-ARC-05; owner decisions 20 Oct 2026). No change anyone sees in the app.
+
+- **The learned-ingestion pipeline is parked** in `experimental/agent-ingestion/` (11 modules, about 3,900 lines, its
+  tests and its eval corpus). Nothing ever called it; it was type-checked, linted and tested on every commit and kept
+  a third copy of the category and payment-mode lists. Its tests still pass and run on demand
+  (`npm --prefix react run test:parked`); its README says what to fix before it can go live (BE-PIP-04, TD-36).
+  Categories and payment modes now live in two places, the app and the WhatsApp parser.
+- **The model router's own test now runs.** `router.test.ts` was a Deno test no CI job ran; its 22 cases run in the
+  normal suite as `agentRouterContract.test.ts` (all passed on their first run).
+- **The v7 `track_picker` flag module is deleted** (nothing read it).
+- **The repository keeps code, not business and design files** (audit XC-ARC-15; owner decision 25 Oct 2026). The
+  older design handoff (`Vyact-handoff/`, superseded by `Vyact Redesign/design_handoff_vyact_aurora`) and the five
+  business files in `Vyact App/` are removed and kept privately by the owner; a check (`scripts/__tests__/repo-files.test.mjs`)
+  refuses documents, archives, media and design files, and images outside the folders an app serves.
+- **Stale lines corrected:** CLAUDE.md's opening now says what it is and where the current state lives;
+  CLAUDE-1.md, docs/HANDOFF.md and ARCHITECTURE.md say they are out of date; vyact-agent-architecture.md and
+  docs/ASK_VYACT_STATUS.md state Pip's current status; the WhatsApp template notes say the buttons are answered;
+  the roadmaps no longer point at the deleted `lib/migration.ts`.
+
+## v10.135.0 — Pip's limits, nudges while the app is closed, and answers the way you like them *(2026-10-25)*
+
+Track Q, part 7 (audit OPS-11, BE-PIP-06; owner decisions 20 Oct 2026). Ships with admin v1.6.1. The migration
+(`20261113120000_q7_pip.sql`) must be live before this app and the Edge Functions.
+
+- **Pip has limits, and says which one applies.** A person can ask about six questions a minute and 100 a day
+  (200 model calls); everyone together, 5,000 calls a day. Three questions that are not about money within ten
+  minutes pause Pip for that person for fifteen. Pip used to say "I can't reach the assistant" for all of these;
+  it now says which limit it is and when to ask again. The numbers live in the database (`ai_limits`), and
+  without them Pip answers nothing rather than everything.
+- **The owner hears when Pip is busy:** an email at half, most and all of the day's calls.
+- **Pip's nudges wait for you while the app is closed.** "Dining is already above a usual month" and "Your
+  September review is ready" are raised by the server too, still at most one a day and three a week. They wait
+  in the bell; turn on **Pip's nudges** in Settings → Notifications to get them on this device's lock screen.
+- **Pip remembers how you like answers:** Settings → Pip's answers (Short or Detailed), on every device. Pip
+  answers in your language when it is not English, and an answer whose numbers it cannot check is not shown.
+- **The test relay is gone.** The temporary Claude Code relay (and the message text it kept) is removed.
+
+## v10.134.0 — A split takes the whole bill from your account; what others owe is "Owed to you" *(2026-10-25)*
+
+Track Q, part 6 (audit FE-MNY-08; owner decision 20 Oct 2026). **The money model changes here, deliberately.** The
+migration (`20261112120000_q6_split_full_debit.sql`) must be live before this app.
+
+- **A new split you pay takes the whole bill from the account you paid with.** It used to take only your share, so
+  that account drifted from your bank by everyone else's share and never reconciled. Your spending is still your
+  share: budgets, Reports and Pip are unchanged.
+- **What the others owe is "Owed to you"** in Net Worth: part of what you own, never counted as money you can spend
+  or as savings. Net worth is the same as before the moment you make the split.
+- **When someone pays you back,** Mark paid asks which account the money came into. That account goes up by their
+  share and Owed to you goes down; it is not income. The account's ledger shows "Ann paid you back".
+- Splits made before this keep working exactly as they did.
+- An account a repayment came into counts as in use (it can't be deleted outright), and moving its history moves the
+  repayments too.
+
+## v10.133.0 — Amounts read as typed, one "free to spend", and dialogs that keep focus *(2026-10-25)*
+
+Track Q, part 5 (audit FE-UIC-10, FE-UIS-03, FE-UIS-07, INT-HH-13, INT-HH-08, FE-UIC-12, FE-MNY-12, FE-MNY-13,
+FE-SYN-13; owner decisions 20 Oct 2026). The migration (`20261111120000_q5_archive_at_zero.sql`) must be live before
+this app.
+
+- **Amounts read as typed, in any convention.** "1.234,56" is 1,234.56 and "1.234" is 1,234 (they used to be read
+  about 1000 times too small); "12,50" stays 12.50 and "1,50,000" stays 1,50,000. Every amount field uses one reader,
+  and interest rates keep their decimals ("8.125").
+- **One "free to spend".** The Accounts summary now counts archived accounts, as Net Worth and Pip always did, and says
+  so when one holds money. **An account is archived at zero**: one that holds money or owes it asks you to move it or
+  reconcile it first (the database refuses it too).
+- **Net Worth no longer offers Cash, Checking or Savings** as asset types: that money belongs in Accounts, where every
+  entry moves it. Assets you already saved keep their type.
+- **A card can be reconciled "in credit"** when you have overpaid it: the credit counts in Net Worth, never as money to
+  spend. "I owe" stays the default.
+- **Dialogs keep focus.** Notifications, the household switcher, the account menu, ⌘K, the policy sheet and the
+  Insights reels keep Tab inside them and return focus to where it was when they close.
+- **Onboarding can run twice.** A second run updates the paycheck and bills the first one made, instead of adding them
+  again, and a run that failed half-way is finished by the next one.
+- **Leaving or deleting a household clears it from this device** (its cached entries, sync cursors, Pip chat and
+  copies). With no household left you land on Households.
+- **Your language is yours.** Everyone picks their own; it no longer changes the app for the rest of the household.
+  A household's name, type, currency and payoff settings are the owner's, and admins see them read-only, as the
+  database already required.
+- The dead "import anonymous data" step is removed.
+
+## v10.132.0 — Vyact hears about its own failures; the weekly summary comes with your insights *(2026-10-25)*
+
+Track Q, part 4 (audit OPS-06, DB-OPS-08, FE-UIS-12, Q-WA-01, XC-PRV-03; owner decisions 20 Oct 2026, D9). Ships
+with admin v1.6.0. The migration (`20261110120000_q4_job_runs.sql`) must be live before this app.
+
+- **Every scheduled job leaves a record.** Bills that post themselves, loan EMIs, push notifications, the WhatsApp
+  messages and retries, and retention each write one row per run in `job_runs` (counts only, kept 30 days): ok,
+  partly failed, or failed with its error. Until now a run's answer lived in pg_net for about 6 hours, so "nothing to
+  send" and "broken" looked the same.
+- **The owner is told.** An hourly check (`job-health`) emails `HEALTH_ALERT_EMAIL` about a job that failed, partly
+  failed twice in a row, or has not run for two of its intervals: once a day per problem. The admin Health page shows
+  every job.
+- **Errors reach Sentry (EU), scrubbed.** A dropped write, a crash the error screen caught, or an uncaught error in
+  the app, and a failed scheduled job on the server. The message loses emails, ids, tokens, numbers and query
+  strings; the page loses its query and ids. Never the screen, a replay, the person or their figures. Only from
+  vyact.app and the Android app, once the DSN is set (`VITE_SENTRY_DSN`; the server's `SENTRY_DSN`).
+- **Privacy names Sentry** (Section 5 and transfers). The policy version is now 25 Oct 2026, so everyone is asked to
+  accept it once.
+- **The weekly WhatsApp summary is an insight**, like the evening digest: it comes with "Insights about my money" on,
+  not with tips and promotions, which it never reached. Settings → WhatsApp lists it under insights, and says what
+  "Tips and reminders" sends. "Messages I send you" lists insights and tips apart.
+- **The feedback widget (Userback) no longer loads on localhost or the demo.** It stays on vyact.app and in the
+  Android app.
+
+## v10.131.0 — The activity feed says when Vyact acted on its own *(2026-10-25)*
+
+Ships with admin v1.5.0 (Track Q, part 3b); see `admin/CHANGELOG.md`.
+
+- **An entry with no actor reads "Vyact (automatic)"**, not "System". This is a bill posted or an EMI recorded on
+  its schedule. Since v10.130.0 a WhatsApp entry names the person who sent it (INT-TXN-14).
+- **Tests:**
+  - The consumer suite's default timeout is 15 seconds, replacing v10.130.0's two per-file timeouts. Several
+    design, docs and privacy cases read the whole tree from disk, and on a loaded Windows machine those passed
+    5 seconds.
+  - The deploy-skip tests expect the admin app's preview rule (ADM-09) in front of the shared skip, and run it.
+
+## v10.130.0 — Budgets stay in their household, staff changes are recorded, and the activity log names who did it *(2026-10-20)*
+
+Database only (nine migrations); the admin app follows in admin v1.5.0, and the app halves of INT-HH-08 and
+FE-MNY-12 in Track Q5. Track Q, part 3a. Owner decisions 20 Oct 2026 (D4 and the Q3 answers).
+
+- **Budgets (DB-SEC-03, DB-OPS-03).**
+  - Only an owner or admin can write a budget, as the app and the budgets policies already said.
+  - An id that names another household's budget is refused. Before, replace mode rewrote that other budget.
+- **Production-only objects are under the migrations (DB-OPS-03, DB-OPS-16).**
+  - `migration_issues` is server-only. Until now anyone could read and write it through the API, signed-out
+    visitors included.
+  - The June v9 backup tables are dropped.
+  - `pg_trgm` is dropped when nothing in the database uses it.
+- **Staff (ADM-04, ADM-05, ADM-06, ADM-08, ADM-14).**
+  - **Audit trail:** an append-only record of staff changes (roles, Learn content, needs/wants, Pip's model
+    settings), with who made each.
+  - **Roles:** granted and revoked by super admins through functions that keep the last super admin.
+  - **Needs/wants:** only super admins can change it, since it moves every household's emergency floor.
+  - **AI usage:** content-tier staff see totals only, never who asked what.
+  - **Admin lists:** one page at a time, with totals, member counts and the pages' headline figures from the
+    server, so nothing stops at 1,000 rows.
+  - **MRR:** per currency.
+- **Learn content (FE-PUB-08, ADM-10, ADM-11).**
+  - Signed out, only the columns the public pages use are readable; the author's user id is no longer one.
+  - The image bucket takes PNG, JPEG and WebP up to 5 MB.
+  - Old email bylines read "Vyact".
+- **WhatsApp (DB-INT-13, DB-INT-14).**
+  - "From bank" with two bank accounts uses the default one (else the oldest); the reply names it.
+  - A Loan / EMI expense must pay its loan.
+- **The household activity log (INT-TXN-14).**
+  - It names the person a WhatsApp entry came from; scheduled jobs have no actor ("Vyact (automatic)").
+  - A deleted entry reads "deleted".
+- **Money checks and language (DB-INT-14, INT-HH-08).**
+  - New rows: a transfer can't go to the same account, and a budget line can't be negative.
+  - A person's language is unset until they choose one.
+- **Indexes (DB-OPS-09).**
+  - Fourteen added on lookups that had none.
+  - Three duplicates dropped.
+- **Tests.**
+  - The Q2 access matrix's two recorded gaps are closed, so it records none.
+  - `q3aDatabaseSql.test.ts` covers the rest (Q3A-001..016).
+  - The three suites that replay every migration now share one replay. It is saved to the temp folder under a hash
+    of the migrations, the stand-ins and PGlite, and the others load it (under a second instead of 3–4 s each).
+    Three replays at once had slowed the rest of a local run past its 5-second timeouts.
+  - The two tests that read every source file or every migration from disk have a 20-second timeout.
 
 ## v10.129.0 — Every migration is tried before production, and who can do what is tested *(2026-10-20)*
 

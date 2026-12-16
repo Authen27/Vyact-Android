@@ -1,4 +1,4 @@
-import type { CSSProperties } from 'react';
+import { useEffect, useState, type CSSProperties } from 'react';
 
 // Aurora 4.0 LD1 — skeletons in the page's own shape. While a household loads (or a page's code
 // arrives) each screen shows grey blocks where its heroes, panels and rows will be, instead of a
@@ -77,13 +77,32 @@ export function PageSkeleton({ shape = 'list' }: { shape?: SkeletonShape }) {
         </>
       )}
       {shape === 'list' && <RowsSkeleton rows={6} />}
-      <p role="status" className="text-[12.5px] text-ink-dim text-center">Loading your household…</p>
+      <p role="status" className="text-small text-ink-dim text-center">Loading your household…</p>
     </div>
   );
 }
 
 /** The whole-screen form for the first load, before the app shell can render: a header bar
  *  placeholder over the page's own shape. */
+/** v10.149.0 (interaction audit #3) — past this, a skeleton alone stops reassuring: say what is happening. */
+export const SLOW_LOAD_MS = 10_000;
+
+/** Responsiveness thresholds: under 10 s the skeleton is enough; after it, one calm line and a way to try again. */
+function SlowLoadNote() {
+  const [slow, setSlow] = useState(false);
+  useEffect(() => { const t = setTimeout(() => setSlow(true), SLOW_LOAD_MS); return () => clearTimeout(t); }, []);
+  return (
+    <div role="status" aria-live="polite" className="text-center pt-6" data-testid="slow-load">
+      {slow && (
+        <>
+          <p className="text-body text-ink-mid">Still fetching your household. A slow connection can take a little longer.</p>
+          <button type="button" onClick={() => window.location.reload()} className="btn-ghost mt-2 min-h-[44px]">Try again</button>
+        </>
+      )}
+    </div>
+  );
+}
+
 export function AppSkeleton({ pathname }: { pathname: string }) {
   return (
     <div className="min-h-screen" style={{ background: 'var(--canvas)' }}>
@@ -99,6 +118,7 @@ export function AppSkeleton({ pathname }: { pathname: string }) {
       </div>
       <div className="max-w-[1320px] mx-auto px-4 lg:px-7 py-5 lg:py-7">
         <PageSkeleton shape={shapeForPath(pathname)} />
+        <SlowLoadNote />
       </div>
     </div>
   );

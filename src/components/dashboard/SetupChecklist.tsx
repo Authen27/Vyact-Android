@@ -57,7 +57,7 @@ export default function SetupChecklist() {
   return (
     <section aria-label="Finish setting up" data-testid="setup-checklist" className="card-raised p-[18px]">
       <div className="flex justify-between items-baseline gap-3">
-        <h2 className="font-display font-medium text-[17px] text-ink">Finish setting up</h2>
+        <h2 className="font-display font-medium text-lead text-ink">Finish setting up</h2>
         <div className="flex items-center gap-1">
           <span className="ui-label">{done} of {steps.length} done</span>
           <button type="button" onClick={hide} aria-label="Hide the setup checklist" title="Hide"
@@ -67,7 +67,7 @@ export default function SetupChecklist() {
         </div>
       </div>
       <div className="trough h-1.5 mt-2.5 mb-1.5" role="img" aria-label={`${done} of ${steps.length} steps done`}>
-        <div className="h-full rounded-full transition-[width] duration-500" style={{ width: `${(done / steps.length) * 100}%`, background: 'hsl(var(--sage))' }} />
+        <div className="h-full rounded-full" style={{ width: `${(done / steps.length) * 100}%`, background: 'hsl(var(--sage))' }} />
       </div>
       <ul>
         {steps.map((step, i) => (
@@ -76,11 +76,11 @@ export default function SetupChecklist() {
               className={`w-full flex items-center gap-3 py-2.5 min-h-[52px] text-left ${step.done ? 'opacity-60 cursor-default' : 'hover:brightness-110'}`}>
               <span aria-hidden className="w-6 h-6 rounded-full flex-shrink-0 flex items-center justify-center"
                 style={step.done ? { background: 'hsl(var(--sage))', color: '#0A1215' } : { border: '1.5px solid hsl(var(--line2))' }}>
-                {step.done && <Check size={13} strokeWidth={3} />}
+                {step.done && <Check className="icon-strong" size={14} />}
               </span>
               <span className="flex-1 min-w-0">
-                <span className={`block text-[14px] font-medium text-ink ${step.done ? 'line-through' : ''}`}>{step.title}</span>
-                <span className="block text-[12.5px] text-ink-dim">{step.detail}</span>
+                <span className={`block text-body font-medium text-ink ${step.done ? 'line-through' : ''}`}>{step.title}</span>
+                <span className="block text-small text-ink-dim">{step.detail}</span>
               </span>
               {!step.done && <ChevronRight size={14} className="text-ink-dim flex-shrink-0" aria-hidden />}
               <span className="sr-only">{step.done ? '(done)' : ''}</span>

@@ -12,15 +12,17 @@ interface Props {
   limit: number;
   daysInMonth: number;
   currency: string;
+  /** v10.147.0 — the month outlook's projection (bills once, everyday spending at its daily rate). */
+  projectedEnd?: number;
 }
 
 const W = 320, H = 84, PAD_X = 8, TOP_Y = 14, BASE_Y = 76;
 
-export default function BudgetPaceChart({ series, limit, daysInMonth, currency }: Props) {
+export default function BudgetPaceChart({ series, limit, daysInMonth, currency, projectedEnd: given }: Props) {
   const dayNum = series.length;                       // elapsed days incl. today
   const lastCum = dayNum ? series[dayNum - 1].cumulative : 0;
-  // Linear run-rate projection to month-end.
-  const projectedEnd = dayNum ? (lastCum / dayNum) * daysInMonth : 0;
+  // The caller's month outlook when given; otherwise a linear run-rate (kept for other callers).
+  const projectedEnd = given ?? (dayNum ? (lastCum / dayNum) * daysInMonth : 0);
   const scaleMax = Math.max(limit, lastCum, projectedEnd) || 1;
 
   const spanX = daysInMonth > 1 ? daysInMonth - 1 : 1;
@@ -67,7 +69,7 @@ export default function BudgetPaceChart({ series, limit, daysInMonth, currency }
           <circle cx={todayX} cy={todayY} r="4" fill="var(--accent)" stroke="var(--canvas)" strokeWidth="2" />
         )}
       </svg>
-      <span className="absolute top-0 right-0.5 text-[11px] text-terra">
+      <span className="absolute top-0 right-0.5 text-caption text-ink-dim">
         limit {fmtShort(limit, currency)}
       </span>
     </div>

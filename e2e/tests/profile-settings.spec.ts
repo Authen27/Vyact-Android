@@ -4,7 +4,7 @@ import { defaultSeed } from '../fixtures/seed';
 
 // v10.49.1 (#45) — rewritten for the Board E Settings screen and the Aurora dashboard.
 //  · Settings are grouped rows that expand in place (`openSettingsRow`); only Profile
-//    stays open. Theme cards are Nocturne / Mist / System.
+//    stays open. Theme cards are Dark / Light / System (v10.148.0; were Nocturne / Mist).
 //  · Household Type moved to the Households page (it lives on the household record).
 //  · The dashboard has no "Total Balance" card and Reports has no "All-Time" cards
 //    (v10.31 reads one date range); money is read from the Monthly Income / Monthly
@@ -68,8 +68,8 @@ test.describe('§15 PROFILE-FC · Settings profile behavior', () => {
   test('PROFILE-FC-002 · changing base currency reformats computed money displays', async ({ page }) => {
     await page.goto('/dashboard');
     await page.waitForURL('**/dashboard');
-    await expect(metric(page, 'Monthly Income')).toContainText('$5,000');
-    await expect(metric(page, 'Monthly Expenses')).toContainText('$1,550');
+    await expect(metric(page, 'Income so far')).toContainText('$5,000');
+    await expect(metric(page, 'Spent so far')).toContainText('$1,550');
 
     await page.goto('/settings');
     await page.waitForURL('**/settings');
@@ -83,14 +83,14 @@ test.describe('§15 PROFILE-FC · Settings profile behavior', () => {
 
     await page.goto('/dashboard');
     await page.waitForURL('**/dashboard');
-    await expect(metric(page, 'Monthly Income')).toContainText('€');
-    await expect(metric(page, 'Monthly Income')).not.toContainText('$');
-    await expect(metric(page, 'Monthly Expenses')).toContainText('€');
+    await expect(metric(page, 'Income so far')).toContainText('€');
+    await expect(metric(page, 'Income so far')).not.toContainText('$');
+    await expect(metric(page, 'Spent so far')).toContainText('€');
 
     await page.goto('/reports');
     await page.waitForURL('**/reports');
-    await expect(panel(page, 'Period Summary')).toContainText('€');
-    await expect(panel(page, 'Period Summary')).not.toContainText('$');
+    await expect(panel(page, 'Period summary')).toContainText('€');
+    await expect(panel(page, 'Period summary')).not.toContainText('$');
   });
 
   test('PROFILE-FC-003 · changing language and date format updates shipped UI labels and row dates', async ({
@@ -99,36 +99,44 @@ test.describe('§15 PROFILE-FC · Settings profile behavior', () => {
   }) => {
     await page.goto('/dashboard');
     await page.waitForURL('**/dashboard');
-    await expect(metric(page, 'Monthly Income')).toBeVisible();
+    await expect(metric(page, 'Income so far')).toBeVisible();
 
     await page.goto('/settings');
     await page.waitForURL('**/settings');
     await openSettingsRow(page, 'Language & currency');
     await page.getByLabel('Language').selectOption('es');
+    // The store updates only after the adapter has saved, so waiting on it means a page.goto
+    // below cannot reload before the save lands (the cause of this test's flakes, Dec 2026).
+    await expect.poll(() => storeState(page, 'profile.language')).toBe('es');
     await expect(page.getByRole('heading', { level: 1, name: 'Ajustes' })).toBeVisible();
 
     await page.goto('/dashboard');
     await page.waitForURL('**/dashboard');
-    await expect(metric(page, 'Ingresos Mensuales')).toBeVisible();
+    await expect(metric(page, 'Ingresos hasta hoy')).toBeVisible();
 
     await transactions.goto();
     await expect(page.getByRole('heading', { level: 1, name: 'Transacciones' })).toBeVisible();
+    // v10.148.0 (Part B) — the date is said once, by the day header the row sits under (the year only when it is not
+    // this year; the clock is pinned to May 2026).
     const txnRow = page.getByTestId('txn-row').filter({ hasText: 'E2E Grocery' }).first();
-    await expect(txnRow).toContainText('May 10, 2026');
+    const dayHeader = page.getByTestId('day-group').filter({ has: txnRow }).getByTestId('day-header');
+    await expect(dayHeader).toContainText('May 10');
 
     await page.goto('/settings');
     await page.waitForURL('**/settings');
     await openSettingsRow(page, 'Date format');
     await page.getByLabel('Date Format').selectOption('eu');
+    await expect.poll(() => storeState(page, 'profile.dateFormat')).toBe('eu');
     await transactions.goto();
-    await expect(txnRow).toContainText('10 May 2026');
+    await expect(dayHeader).toContainText('10 May');
 
     await page.goto('/settings');
     await page.waitForURL('**/settings');
     await openSettingsRow(page, 'Date format');
     await page.getByLabel('Date Format').selectOption('iso');
+    await expect.poll(() => storeState(page, 'profile.dateFormat')).toBe('iso');
     await transactions.goto();
-    await expect(txnRow).toContainText('2026-05-10');
+    await expect(dayHeader).toContainText('2026-05-10');
   });
 
   test('PROFILE-FC-004 · changing household type persists (Households page)', async ({ page }) => {
@@ -166,14 +174,14 @@ test.describe('§15 PROFILE-FC · Settings profile behavior', () => {
       await expect.poll(() => storeState(page, 'theme')).toBe(theme);
     };
 
-    await pick('Mist', 'warm');
+    await pick('Light', 'warm');
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'warm');
-    await survivesReload('Mist', 'warm');
+    await survivesReload('Light', 'warm');
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'warm');
 
-    await pick('Nocturne', 'dark');
+    await pick('Dark', 'dark');
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
-    await survivesReload('Nocturne', 'dark');
+    await survivesReload('Dark', 'dark');
 
     await pick('System', 'system');
     await survivesReload('System', 'system');
@@ -194,7 +202,7 @@ test.describe('§15 PROFILE-FC · Settings profile behavior', () => {
     await page.waitForURL('**/settings');
     await expect(page.getByRole('heading', { level: 1, name: 'Settings' })).toBeVisible();
 
-    await openSettingsRow(page, 'Sync & backup');
+    await openSettingsRow(page, 'Backup & export');
     await expect(page.getByText(/Exported files can leave the app and any destructive data-reset workflow should be triggered only from Settings/)).toBeVisible();
     await expect(page.getByRole('button', { name: 'Download Backup' })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Export CSV' })).toBeVisible();
@@ -231,12 +239,12 @@ test.describe('§15 PROFILE-FC · Settings profile behavior', () => {
     test('FX-FC-001 · rows labelled in another currency count at face value; there is no rates sheet', async ({ page }) => {
       await page.goto('/dashboard');
       await page.waitForURL('**/dashboard');
-      await expect(metric(page, 'Monthly Income')).toContainText('$100');
-      await expect(metric(page, 'Monthly Expenses')).toContainText('$40');
+      await expect(metric(page, 'Income so far')).toContainText('$100');
+      await expect(metric(page, 'Spent so far')).toContainText('$40');
 
       await page.goto('/reports');
       await page.waitForURL('**/reports');
-      const summary = panel(page, 'Period Summary');
+      const summary = panel(page, 'Period summary');
       await expect(summary).toContainText('$100');
       await expect(summary).toContainText('$40');
       await expect(summary).toContainText('+$60');
@@ -275,8 +283,8 @@ test.describe('§15 PROFILE-FC · Settings profile behavior', () => {
     test('FX-FC-005 · changing the household currency changes the symbol only, without precision loss', async ({ page }) => {
       await page.goto('/reports');
       await page.waitForURL('**/reports');
-      const summary = panel(page, 'Period Summary');
-      const breakdown = panel(page, 'Category Breakdown');
+      const summary = panel(page, 'Period summary');
+      const breakdown = panel(page, 'Category breakdown');
 
       // W3b (D14): face value — the EUR-labelled rows count as dollars, and the rates are ignored.
       await expect(summary).toContainText('$10.25');
@@ -335,19 +343,20 @@ test.describe('§15 PROFILE-FC · Settings profile behavior', () => {
       await page.waitForURL('**/debts');
       // v10.59.0 — the strategy caption under the title was removed (owner); the selected tab says it.
       await expect(page.getByRole('tab', { name: 'avalanche', selected: true })).toBeVisible();
-      await expect(debtCard(page, 'PROFILE-FC-005 High APR')).toContainText('Highest APR');
+      await expect(debtCard(page, 'PROFILE-FC-005 High APR')).toContainText('Highest interest rate');
       await expect(debtCard(page, 'PROFILE-FC-005 Small Balance')).not.toContainText('Smallest balance');
 
       await page.goto('/settings');
       await page.waitForURL('**/settings');
       await openSettingsRow(page, 'Debt preferences');
       await page.getByLabel('Payoff Strategy').selectOption('snowball');
+      await expect.poll(() => storeState(page, 'profile.payoffStrategy')).toBe('snowball');
 
       await page.goto('/debts');
       await page.waitForURL('**/debts');
       await expect(page.getByRole('tab', { name: 'snowball', selected: true })).toBeVisible();
       await expect(debtCard(page, 'PROFILE-FC-005 Small Balance')).toContainText('Smallest balance');
-      await expect(debtCard(page, 'PROFILE-FC-005 High APR')).not.toContainText('Highest APR');
+      await expect(debtCard(page, 'PROFILE-FC-005 High APR')).not.toContainText('Highest interest rate');
     });
 
     // W4f: a loan's months are the bank's own schedule (its EMI on a reducing balance), so the Settings

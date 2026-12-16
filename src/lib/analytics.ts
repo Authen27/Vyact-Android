@@ -68,6 +68,8 @@ export type EventName =
   | 'learn_card_view'
   | 'learn_cta_click'
   | 'landing_cta_click'
+  // v10.152.0 — landing A/B test exposure (GrowthBook reads it from GA4 via BigQuery). Sent by landing.html's boot script.
+  | 'experiment_viewed'
   // v10.108.0 — the landing promo video was started (tapped poster; before the app is up, landing.html sends it).
   | 'landing_video_play'
   | 'pwa_install'
@@ -109,7 +111,8 @@ export interface EventParams {
   step_index?: number;
   topic?: string;
   flag?: string;
-  variant?: 'on' | 'off' | 'control';
+  /** Feature flags (on/off/control), and since v10.152.0 the landing A/B page (a/b). */
+  variant?: 'on' | 'off' | 'control' | 'a' | 'b';
   route?: string;
   count?: number;
   // Onboarding (spec §7)

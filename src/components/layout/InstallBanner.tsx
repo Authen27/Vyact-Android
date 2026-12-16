@@ -71,23 +71,24 @@ export default function InstallBanner() {
 
   return (
     <div
-      role="dialog"
+      role="region"
       aria-label="Install Vyact"
-      className="fixed bottom-above-tabbar left-4 right-4 sm:left-auto sm:right-4 sm:max-w-sm z-[60] bg-bg2 border border-line rounded-xl shadow-2 p-3.5 flex items-start gap-3 animate-[modalIn_180ms_ease-out]"
+      data-install-banner
+      className="fixed bottom-above-tabbar left-4 right-4 sm:left-auto sm:right-4 sm:max-w-sm z-[60] bg-bg2 border border-line rounded-r2 shadow-2 p-3.5 flex items-start gap-3 animate-[modalIn_180ms_ease-out]"
     >
-      <div className="flex-shrink-0 w-9 h-9 rounded-md bg-coral/15 text-coral flex items-center justify-center">
-        <Download size={18} strokeWidth={1.8} />
+      <div className="flex-shrink-0 w-9 h-9 rounded-r2 bg-coral/15 text-coral flex items-center justify-center">
+        <Download size={20} />
       </div>
       <div className="flex-1 min-w-0">
-        <div className="font-semibold text-ink text-[0.92rem] mb-0.5">{shouldOfferPlayStore() ? 'Get the Vyact app' : 'Install Vyact'}</div>
-        <div className="text-[0.78rem] text-ink-mid leading-snug">
+        <div className="font-semibold text-ink text-body mb-0.5">{shouldOfferPlayStore() ? 'Get the Vyact app' : 'Install Vyact'}</div>
+        <div className="text-small text-ink-mid leading-snug">
           {shouldOfferPlayStore()
             ? 'Install Vyact from Google Play for the full app experience.'
             : 'Add Vyact to your home screen for full-screen, offline-friendly access.'}
         </div>
         <button
           onClick={install}
-          className="btn-primary mt-2 text-[0.72rem] py-1.5 px-3"
+          className="btn-primary mt-2 text-meta py-1.5 px-3"
         >
           {shouldOfferPlayStore() ? 'Get it on Google Play' : 'Install'}
         </button>
@@ -98,7 +99,7 @@ export default function InstallBanner() {
         aria-label="Dismiss install banner"
         title="Dismiss"
       >
-        <X size={14} strokeWidth={1.8} />
+        <X size={14} />
       </button>
     </div>
   );

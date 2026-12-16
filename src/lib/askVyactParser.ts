@@ -72,8 +72,33 @@ export interface ExtractedEntities {
   frequency?: string;
   /** v10.39.1 (P21) — the day of the month a recurring bill falls on (1–31). */
   dayOfMonth?: number;
+  /** v10.143.0 — the person's own earlier words in this conversation (never Pip's), set by the app, never
+   *  by the model: the only other place an amount may come from when a follow-up completes a request. */
+  earlier?: string;
   /** v10.107.0 — the money concept a `learn.concept` question asks about ("SIP"). Model-extracted. */
   topic?: string;
+  /** v10.141.0 (act.account) — the change asked for: 'rename' | 'default' | 'archive' | 'restore'. */
+  accountAction?: string;
+  /** v10.141.0 (act.account, rename) — the new name the user gave the account. */
+  newName?: string;
+  /** v10.141.0 (capture.debt) — 'owed_by_me' (I owe / borrowed) or 'owed_to_me' (owes me / lent). */
+  direction?: string;
+  /** v10.141.0 (capture.debt) — the person or lender named ("Ravi", "HDFC"). */
+  counterparty?: string;
+  /** v10.141.0 (capture.debt) — the interest rate stated, % a year. */
+  rate?: number;
+  /** v10.141.0 (capture.debt) — the monthly instalment stated. */
+  emi?: number;
+  /** v10.144.0 (act.entry) — 'edit' | 'delete' an entry already recorded. The entry itself is described by the plain
+   *  fields (merchant, amount, category, date, account) as it stands NOW; the new* fields are what it should become. */
+  entryAction?: string;
+  /** v10.144.0 — set by the app, never the model: the person asked for the last answer again, more simply
+   *  ("that was confusing, rephrase"). The phrase step answers in fewer, plainer sentences. */
+  simpler?: boolean;
+  newAmount?: number;
+  newCategory?: string;
+  newDate?: string;
+  newAccount?: string;
   /** Raw normalised text, for downstream classification. */
   text: string;
 }
@@ -102,9 +127,28 @@ const monthKeyOf = (year: number, monthIndex0: number): string =>
  * August" asked in September 2026 means August 2026, and asked in March 2026 means
  * August 2025.
  */
+/**
+ * v10.145.0 (Pip eval, 23 Nov 2026) — a time word as people type it, in English: "yday", "ystrday" and "kal" are
+ * yesterday (an entry is in the past); "aaj" is today; "is mahine" this month, "pichle mahine" last month; "is hafte"
+ * this week. "is mahine kitna kharcha hua?" was answered "I can't do that period". Anything else comes back as given.
+ */
+export function normaliseTimeWords(value: string): string {
+  const t = value.trim().toLowerCase().replace(/\s+/g, ' ').replace(/^(for|in|during|on)\s+/, '').replace(/[?.!,]+$/, '');
+  for (const [re, english] of TIME_WORDS) if (re.test(t)) return english;
+  return value;
+}
+const TIME_WORDS: readonly [RegExp, string][] = [
+  [/^(yday|ydy|yest|yesterdy|yesterady|ystrday|ystday|yestrday|kal|kal ka|kal ki)$/, 'yesterday'],
+  [/^(tdy|tday|2day|aaj|aj|aaj ka|aaj ki)$/, 'today'],
+  [/^((is|iss|ye|yeh|isi) (mahine|mahina|maheene|month)( (ka|ki|ke|mein|me))?|this mnth|curr(ent)? mnth)$/, 'this month'],
+  [/^((pichle|pichhle|pichla|pichhla|pichli|last) (mahine|mahina|maheene)( (ka|ki|ke|mein|me))?|last mnth|prev(ious)? mnth)$/, 'last month'],
+  [/^(is|iss|ye|yeh|isi) (hafte|hafta|week)( (ka|ki|ke|mein|me))?$/, 'this week'],
+  [/^(pichle|pichhle|pichla|pichhla) (hafte|hafta)( (ka|ki|ke|mein|me))?$/, 'last week'],
+];
+
 export function resolvePeriod(period: string | undefined | null, now = new Date()): ResolvedPeriod | null {
   const currentKey = monthKeyOf(now.getFullYear(), now.getMonth());
-  const raw = (period ?? '').trim().toLowerCase();
+  const raw = normaliseTimeWords(period ?? '').trim().toLowerCase();
   if (!raw) return null;
   if (/^(this|current)\s+month$/.test(raw) || raw === 'mtd' || raw === 'month to date') {
     return { monthKey: currentKey, label: 'this month', isCurrent: true };
@@ -147,7 +191,7 @@ export interface DayWindow { start: string; end: string; label: string }
  * stores them.
  */
 export function resolveDayWindow(period: string | undefined | null, now = new Date()): DayWindow | null {
-  const raw = (period ?? '').trim().toLowerCase().replace(/^(for|in|during)\s+/, '');
+  const raw = normaliseTimeWords(period ?? '').trim().toLowerCase().replace(/^(for|in|during)\s+/, '');
   if (!raw) return null;
   const day = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
   const shift = (n: number) => new Date(now.getFullYear(), now.getMonth(), now.getDate() + n);
@@ -178,7 +222,7 @@ export function resolveDayWindow(period: string | undefined | null, now = new Da
  * accepting one would push a transaction outside the ledger's range checks.
  */
 export function parseDateEntity(value: string | undefined | null, now = new Date()): string | null {
-  const raw = (value ?? '').trim().toLowerCase();
+  const raw = normaliseTimeWords(value ?? '').trim().toLowerCase();
   if (!raw) return null;
   const iso = (d: Date) =>
     `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -271,9 +315,12 @@ const KEYWORD_MAP: Record<string, string> = {
   tea: 'food_dining', chai: 'food_dining', snack: 'food_dining', snacks: 'food_dining', juice: 'food_dining',
   restaurant: 'food_dining', dining: 'food_dining', food: 'food_dining', eat: 'food_dining',
   'eating out': 'food_dining', starbucks: 'food_dining', mcdonalds: 'food_dining',
+  // v10.145.0 (Pip eval): how people name eating out, in English and Hinglish.
+  'eat out': 'food_dining', 'dine out': 'food_dining', dine: 'food_dining', 'bahar khana': 'food_dining',
+  'bahar khane': 'food_dining', 'bahar ka khana': 'food_dining', khana: 'food_dining',
   swiggy: 'food_dining', zomato: 'food_dining', takeaway: 'food_dining',
   // groceries (its own category in v9)
-  groceries: 'groceries', grocery: 'groceries', supermarket: 'groceries',
+  groceries: 'groceries', grocery: 'groceries', supermarket: 'groceries', kirana: 'groceries', sabzi: 'groceries',
   // transport
   fuel: 'travel', petrol: 'travel', gas: 'travel', uber: 'travel', taxi: 'travel',
   cab: 'travel', ola: 'travel', train: 'travel', bus: 'travel', parking: 'travel',
@@ -283,12 +330,13 @@ const KEYWORD_MAP: Record<string, string> = {
   netflix: 'entertainment', spotify: 'entertainment', movie: 'entertainment', cinema: 'entertainment',
   prime: 'entertainment', subscription: 'entertainment', game: 'entertainment',
   // health
-  pharmacy: 'health', doctor: 'health', gym: 'health', medicine: 'health', dentist: 'health',
+  pharmacy: 'health', doctor: 'health', gym: 'health', medicine: 'health', dentist: 'health', dawai: 'health',
   // utilities / bills
   electricity: 'utilities', water: 'utilities', internet: 'utilities', phone: 'utilities',
   bill: 'utilities', bills: 'utilities', wifi: 'utilities', broadband: 'utilities',
+  utilities: 'utilities', utility: 'utilities', bijli: 'utilities',
   // housing
-  rent: 'rent_mortgage', mortgage: 'rent_mortgage',
+  rent: 'rent_mortgage', mortgage: 'rent_mortgage', kiraya: 'rent_mortgage',
   // loan / EMI — system-split category (§4.1)
   emi: 'loan_emi', 'loan payment': 'loan_emi', loan: 'loan_emi',
   // education / childcare / travel / insurance
@@ -481,7 +529,8 @@ export function resolveCategoryId(raw: string | undefined | null): string | unde
 /** Longest-match category lookup over the keyword map. */
 export function matchCategory(text: string): string | undefined {
   for (const kw of KEYWORDS_BY_LEN) {
-    const re = new RegExp(`\\b${kw.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`);
+    // v10.145.0: a plural counts too ("restaurants", "movies").
+    const re = new RegExp(`\\b${kw.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?:s|es)?\\b`);
     if (re.test(text)) return KEYWORD_MAP[kw];
   }
   return undefined;

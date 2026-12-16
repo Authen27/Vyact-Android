@@ -1,8 +1,9 @@
 import { PGlite } from '@electric-sql/pglite';
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
-// erase_household_data, as it stands (20261018120000):
+// erase_household_data, as it stands (its NEWEST definition among the migrations; first complete in 20261018120000,
+// v10.146.0 adds the bank messages from the Android app):
 //  · W0 (audit 2026-10-04, DB-INT-05) — it used to end with an activity_log row whose action the
 //    table's CHECK rejects, so every erase rolled back.
 //  · R1 (13 Oct 2026) — W4e's debts_refuse_unpaid_delete made it roll back again for any household
@@ -12,7 +13,17 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 //    a new household table is in neither the erased nor the kept list.
 
 const MIGRATIONS = new URL('../../../../supabase/migrations/', import.meta.url);
-const ERASE_SQL = readFileSync(new URL('20261018120000_erase_household_complete.sql', MIGRATIONS), 'utf8');
+/** The newest definition of erase_household_data: the one production runs (a later migration replaces it). */
+function latestErase(): string {
+  const files = readdirSync(MIGRATIONS).filter((f) => f.endsWith('.sql')).sort().reverse();
+  for (const f of files) {
+    const sql = readFileSync(new URL(f, MIGRATIONS), 'utf8');
+    const m = /create or replace function public\.erase_household_data\(h_id uuid\)[\s\S]*?(\$[a-z]*\$)[\s\S]*?\1;/i.exec(sql);
+    if (m) return m[0];
+  }
+  throw new Error('erase_household_data not found');
+}
+const ERASE_SQL = latestErase();
 const W4E_SQL = readFileSync(new URL('20261016120000_w4e_loan_model.sql', MIGRATIONS), 'utf8');
 const SCHEMA_SQL = readFileSync(new URL('../../../../db/schema.sql', import.meta.url), 'utf8');
 
@@ -37,7 +48,7 @@ const BANK = '40000000-0000-4000-8000-000000000002';
 /** Tables with only (id, household_id) in this fixture: the function deletes them by household. */
 const simpleTables = ['budgets', 'budget_allocations', 'goals', 'assets', 'recurring_schedules', 'saved_views',
   'net_worth_snapshots', 'notifications', 'whatsapp_inbound_messages', 'whatsapp_pending_turns',
-  'whatsapp_rule_state', 'agent_conversations', 'agent_pending_intents', 'ask_vyact_relay'];
+  'whatsapp_rule_state', 'agent_conversations', 'agent_pending_intents', 'sms_review_items', 'sms_devices', 'ai_transcripts'];
 
 beforeAll(async () => {
   await db.exec(`
@@ -182,6 +193,8 @@ describe('erase_household_data', () => {
     for (const a of SCHEMA_SQL.matchAll(/alter table (?:if exists )?(?:only )?(?:public\.)?([a-z_]+)\s+add column (?:if not exists )?(?:owner_)?household_id\b/gi)) {
       tables.add(a[1]);
     }
+    // A table a later migration dropped holds nothing to erase (ask_vyact_relay, Q7).
+    for (const d of SCHEMA_SQL.matchAll(/drop table (?:if exists )?(?:public\.)?([a-z_]+)\s*;/gi)) tables.delete(d[1]);
     const erased = new Set([...ERASE_SQL.matchAll(/delete from ([a-z_]+)\s+where (?:owner_)?household_id = h_id/g)].map(x => x[1]));
     const unclassified = [...tables].filter(t => !erased.has(t) && !KEEP.includes(t)).sort();
     expect(unclassified, 'classify each new household table: erase it or add it to KEEP').toEqual([]);

@@ -24,8 +24,8 @@ const DOM = 28;              // safely after the 22nd, so it is still ahead
 const PAST_DOM = 2;          // safely before the 22nd, so it must roll forward
 
 async function openForm(page: import('@playwright/test').Page) {
-  await page.getByRole('button', { name: '+ Add Schedule' }).click();
-  await expect(page.getByRole('heading', { name: 'Add Recurring Schedule' })).toBeVisible();
+  await page.getByRole('button', { name: 'Add schedule', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Add schedule' })).toBeVisible();
 }
 
 async function fillSchedule(
@@ -39,6 +39,8 @@ async function fillSchedule(
   // The payment method. Its absence was defect 3. A select-only "Pay from"
   // dropdown since v10.27.1 (fixed-choice dropdowns use `Select`), not buttons.
   await page.getByLabel('Pay from').selectOption({ label: opts.account });
+  // v10.148.0 (design audit M4) — the form no longer chooses a category for you.
+  await page.getByRole('dialog', { name: 'Add schedule' }).getByRole('combobox', { name: 'Category', exact: true }).selectOption('rent_mortgage');
 }
 
 test.describe('§ Recurring · create · delete · regression', () => {
@@ -50,7 +52,7 @@ test.describe('§ Recurring · create · delete · regression', () => {
     await fillSchedule(page, {
       name: 'E2E Rent', amount: '1200', dom: DOM, account: 'E2E Checking',
     });
-    await page.getByRole('button', { name: 'Save schedule' }).click();
+    await page.getByRole('button', { name: 'Add schedule', exact: true }).last().click();
 
     const row = page.getByText('E2E Rent').first();
     await expect(row).toBeVisible();
@@ -58,7 +60,7 @@ test.describe('§ Recurring · create · delete · regression', () => {
     // THE REGRESSION GUARD. The old code returned 2026-06-28 here — the 28th of
     // this month had not happened yet, so the first bill silently skipped a
     // month. Asserting the rendered next-due date keeps that honest.
-    await expect(page.locator('body')).toContainText(/28 May 2026|May 28, 2026|2026-05-28/);
+    await expect(page.locator('body')).toContainText(/28 May|May 28|2026-05-28/);   // v10.148.0: short dates; the bill calendar header says "Thu, May 28"
 
     // Exactly one LIST row. Scoped to the schedule list on purpose: a schedule
     // due within the horizon also renders in the bill calendar above (v10.32.0),
@@ -75,12 +77,12 @@ test.describe('§ Recurring · create · delete · regression', () => {
     await fillSchedule(page, {
       name: 'E2E Salary', amount: '5000', dom: PAST_DOM, account: 'E2E Checking',
     });
-    await page.getByRole('button', { name: 'Save schedule' }).click();
+    await page.getByRole('button', { name: 'Add schedule', exact: true }).last().click();
 
     await expect(page.getByText('E2E Salary').first()).toBeVisible();
     // The 2nd of May has gone, so June. What must NEVER appear is a date before
     // today — that is what made the engine invent back-dated transactions.
-    await expect(page.locator('body')).toContainText(/2 Jun 2026|Jun 2, 2026|2026-06-02/);
+    await expect(page.locator('body')).toContainText(/2 Jun|Jun 2|2026-06-02/);
   });
 
   test('CON-E2E-038 · deleting a schedule removes it, and it stays deleted across a reload', async ({ page }) => {
@@ -89,12 +91,17 @@ test.describe('§ Recurring · create · delete · regression', () => {
     await fillSchedule(page, {
       name: 'E2E Doomed', amount: '99', dom: DOM, account: 'E2E Checking',
     });
-    await page.getByRole('button', { name: 'Save schedule' }).click();
+    await page.getByRole('button', { name: 'Add schedule', exact: true }).last().click();
     await expect(page.getByText('E2E Doomed').first()).toBeVisible();
 
-    // Aurora 4.0 CF7 — the row's Delete opens a sheet (past entries stay; future ones stop).
+    // v10.149.0 (interaction audit #1) — the row's Delete asks nothing: the schedule goes at once with Undo.
     await page.getByRole('button', { name: 'Delete schedule' }).first().click();
-    await page.getByRole('dialog', { name: /^Delete .* schedule\?$/ }).getByRole('button', { name: 'Delete schedule', exact: true }).click();
+    await expect(page.getByText(/E2E Doomed schedule deleted · past entries stay/)).toBeVisible();
+    await expect(page.getByTestId('schedule-row').filter({ hasText: 'E2E Doomed' })).toHaveCount(0);
+    // Leaving the page commits the held delete at once (DeferredFlush), so the reload below sees it gone.
+    await page.getByRole('link', { name: 'Budgets', exact: true }).first().click();
+    await page.waitForURL('**/budgets');
+    await page.goto('/recurring');
     await expect(page.getByText('E2E Doomed')).toHaveCount(0);
 
     // THE ACTUAL COMPLAINT — "toast says deleted, refresh brings it back". The
@@ -120,7 +127,7 @@ test.describe('§ Recurring · create · delete · regression', () => {
     await fillSchedule(page, {
       name: 'E2E Neutral', amount: '4321', dom: DOM, account: 'E2E Checking',
     });
-    await page.getByRole('button', { name: 'Save schedule' }).click();
+    await page.getByRole('button', { name: 'Add schedule', exact: true }).last().click();
     await expect(page.getByText('E2E Neutral').first()).toBeVisible();
 
     await transactions.goto();

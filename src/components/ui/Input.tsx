@@ -4,9 +4,11 @@ import {
 } from 'react';
 
 const baseClass =
-  'field-control w-full bg-bg3 border border-line text-ink rounded-md px-3 py-2.5 ' +
-  'font-ui text-[0.86rem] outline-none transition-all ' +
-  'placeholder:text-ink-dim focus:border-coral focus:ring-2 focus:ring-coral/20';
+  'field-control w-full bg-bg3 border border-line text-ink rounded-r2 px-3 py-2.5 ' +
+  'font-ui text-body outline-none transition-all ' +
+  // v10.148.0 (design audit L1) — the focus ring is teal (.field-control:focus in index.css), not the coral of
+  // errors and the primary button, so a fresh form no longer looks like it already has a mistake.
+  'placeholder:text-ink-dim';
 
 export const Input = forwardRef<HTMLInputElement, InputHTMLAttributes<HTMLInputElement>>(
   ({ className = '', ...rest }, ref) => (
@@ -61,13 +63,14 @@ export function Field({ label, hint, error, children }: FieldProps) {
     <div className="ui-field mb-3.5">
       <label
         htmlFor={controlId}
-        className="block font-mono text-[0.6rem] tracking-[0.12em] uppercase text-ink-mid mb-1.5 font-medium"
+        // v10.148.0 (design audit L2) — a sentence-case label in the body face (was 11px upper-case mono).
+        className="ui-label block mb-1.5"
       >
         {label}
       </label>
       {control}
       {(hint || error) && <p id={descriptionId} role={error ? 'alert' : undefined}
-        className={`text-[12px] mt-2 leading-relaxed ${error ? 'text-terra' : 'text-ink-mid'}`}>{error || hint}</p>}
+        className={`text-meta mt-2 leading-relaxed ${error ? 'text-terra' : 'text-ink-mid'}`}>{error || hint}</p>}
     </div>
   );
 }

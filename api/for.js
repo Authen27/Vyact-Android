@@ -148,7 +148,7 @@ export const AUDIENCES = {
     title: 'Private Budget App: Your Household’s Money, Your Rules',
     description: 'In Vyact your household decides what is recorded and who sees it. Everyone you invite works from the same numbers, and your data is never sold.',
     h1: 'Your household’s money, private by design',
-    answer: 'In Vyact, your household decides what goes in and who sees it. You add what you choose, invite only the people you share money with, and give each of them the access they need. Nothing has to be connected to your bank to get started, and your data is never sold or used for advertising.',
+    answer: 'In Vyact, your household decides what goes in and who sees it. You add what you choose, invite only the people you share money with, and give each of them the access they need. Your data is never sold or used for advertising.',
     sections: [
       ['You stay in control', [
         '**You decide what’s recorded.** Every entry is one you or someone in your household added, in a few seconds from your phone.',
@@ -204,18 +204,18 @@ export function audiencePage(key) {
 <div class="kicker"><a href="${BASE}/">Vyact</a> · ${a.kicker ? esc(a.kicker) : `For ${esc(key)}`}</div>
 <h1>${esc(a.h1)}</h1>
 <section class="answer" aria-label="Quick answer"><div class="kicker">Quick answer</div><p>${esc(a.answer)}</p></section>
-<p><a class="cta" href="${esc(cta)}" data-cta="hero">Set up your household — free →</a></p>
+<p><a class="cta" href="${esc(cta)}" data-cta="hero">Start free →</a></p>
 ${a.sections.map(([h, items]) => `<h2>${esc(h)}</h2><div class="grid two">${items.map(i => `<div class="item"><div class="d" style="font-size:.95rem;color:hsl(var(--ink-mid))">${inline(i)}</div></div>`).join('')}</div>`).join('\n')}
 <h2>Questions</h2>
-${a.faq.map(([q, ans]) => `<details class="item" style="margin-bottom:10px"><summary class="t" style="cursor:pointer">${esc(q)}</summary><p class="d">${esc(ans)}</p></details>`).join('')}
+<div class="grid faq">${a.faq.map(([q, ans]) => `<details class="item"><summary class="t" style="cursor:pointer">${esc(q)}</summary><p class="d">${esc(ans)}</p></details>`).join('')}</div>
 <h2>Read next</h2>
 <div class="grid two">${a.lessons.map(l => `<a class="item" href="${BASE}/learn/${esc(l.slug)}"><div class="t">${esc(l.title)}</div></a>`).join('')}</div>
-<div class="try"><p>Set up your household in two minutes — free to start.</p><a class="cta" href="${esc(cta)}" data-cta="try">Open Vyact →</a></div>
+<div class="try"><p>Set up your household in two minutes — free to start.</p><a class="cta" href="${esc(cta)}" data-cta="try">Start free →</a></div>
 <p>${others} · <a href="${BASE}/learn">Free money lessons</a> · <a href="${BASE}/">Home</a></p>
 </main>`;
   return page({
     title: a.title, description: a.description, canonical: url, jsonld, body,
-    sticky: { text: 'One budget for the whole household', label: 'Get started', href: signUpUrl(`${a.ref}_sticky`, '/dashboard') },
+    sticky: { text: 'One budget for the whole household', label: 'Start free', href: signUpUrl(`${a.ref}_sticky`, '/dashboard') },
   });
 }
 

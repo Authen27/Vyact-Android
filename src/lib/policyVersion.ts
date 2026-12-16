@@ -20,15 +20,16 @@
 // web; 18 or older; the processors named with their regions (AWS Bedrock in Sydney and OpenRouter in the USA
 // for Pip); rights under India's DPDP Act, grievance redressal and the breach process; what "Download my
 // data" holds. People who accepted an older version are asked again (components/auth/PolicyUpdateSheet).
-export const POLICY_VERSION = '2026-10-19';
+// 2026-10-25: Q4 (audit OPS-06; owner decision D9, 20 Oct 2026) — error reports go to Sentry in the EU, scrubbed.
+// 2026-12-08: v10.146.0 (owner, 3 Nov 2026) — bank messages in the Android app: read on the phone, the message text
+// never leaves it; if you turn it on, the ones left unfinished go to Vyact (what was read, never the text) to finish
+// on WhatsApp, and are deleted within 8 days.
+export const POLICY_VERSION = '2026-12-08';
 
 /** What changed in POLICY_VERSION, one sentence each: the re-consent sheet lists them. */
 export const POLICY_CHANGES: readonly string[] = [
-  'Usage analytics (Google Analytics) is off on the web until you allow it, and you can change it in Settings. In the Vyact app it is part of the app\'s permissions.',
-  'Vyact is for people 18 or older.',
-  'We name who processes your data and where: Pip\'s language model runs on Amazon Web Services in Sydney, Australia, with OpenRouter in the USA as a fallback that is asked not to keep your data.',
-  'Your rights under India\'s Digital Personal Data Protection Act, how to raise a grievance, and what we do if your data is ever breached.',
-  '"Download my data" holds your household\'s transactions, splits, debts, accounts, net worth, recurring bills and household details.',
+  'In the Vyact Android app you can turn on bank message detection: new payment messages are read on your phone, and the message itself never leaves it.',
+  'If you also choose to finish them on WhatsApp, what the app read from the ones you have not finished (amount, merchant, date, account digits) is sent to Vyact and deleted within 8 days.',
 ];
 
 /** POLICY_VERSION (an ISO date) as people read it: "Oct 19, 2026". */

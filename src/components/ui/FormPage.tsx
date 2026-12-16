@@ -14,6 +14,7 @@
 // Escape still closes it, as the modal did, unless something layered over the
 // form (the delete-account sheet, a popover) is open and owns that key.
 import { type ReactNode, useEffect, useId, useRef } from 'react';
+import { createPortal } from 'react-dom';
 import { X } from 'lucide-react';
 import HelpInfoButton from '../help/HelpInfoButton';
 
@@ -34,6 +35,9 @@ interface Props {
    *  entry Help & Guide renders, so "how do I create a ___" never drifts
    *  between the two surfaces. */
   helpTopicId?: string;
+  /** v10.148.0 (design audit H2) — the same shell for a form that is not its own route (the schedule form):
+   *  drawn over the page as a modal dialog, full height, with the same header, column and footer. */
+  overlay?: boolean;
 }
 
 // Whole class strings so Tailwind's scanner sees them.
@@ -44,7 +48,7 @@ const COLUMN: Record<NonNullable<Props['size']>, string> = {
 };
 
 export default function FormPage({
-  open = true, onClose, title, ariaLabel, children, footer, size = 'md', className = '', helpTopicId,
+  open = true, onClose, title, ariaLabel, children, footer, size = 'md', className = '', helpTopicId, overlay = false,
 }: Props) {
   const titleId = useId();
   const rootRef = useRef<HTMLElement>(null);
@@ -54,10 +58,17 @@ export default function FormPage({
 
   // Initial focus. A form that autofocuses its first field (amount, name) keeps
   // it; otherwise focus lands on the heading so the new page is announced.
+  // An overlay hands focus back to what opened it when it closes.
   useEffect(() => {
+    if (!open) return;
+    const opener = document.activeElement as HTMLElement | null;
     const root = rootRef.current;
     if (root && !root.contains(document.activeElement)) (headingRef.current ?? root).focus({ preventScroll: true });
-  }, []);
+    if (!overlay) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => { document.body.style.overflow = prevOverflow; opener?.focus?.({ preventScroll: true }); };
+  }, [open, overlay]);
 
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent) {
@@ -65,8 +76,8 @@ export default function FormPage({
       // Window capture runs before a Radix sheet's own document-level Escape
       // handler, so an open sheet is still in the DOM here and keeps the key.
       const target = event.target instanceof Element ? event.target : null;
-      if (target?.closest('[role="dialog"], [role="alertdialog"]')) return;
-      if (document.querySelector('[role="dialog"][data-state="open"], [aria-modal="true"]')) return;
+      if (target?.closest('[role="dialog"]:not([data-form-page]), [role="alertdialog"]')) return;
+      if (document.querySelector('[role="dialog"][data-state="open"], [aria-modal="true"]:not([data-form-page])')) return;
       closeRef.current();
     }
     window.addEventListener('keydown', onKeyDown, true);
@@ -76,13 +87,19 @@ export default function FormPage({
   if (!open) return null;
 
   const column = `mx-auto w-full ${COLUMN[size]} px-5`;
-  return (
-    <main
-      ref={rootRef}
+  // A routed form is the page's `main`; an overlay is a modal dialog over the page it was opened from.
+  const Root = overlay ? 'div' : 'main';
+  const body = (
+    <Root
+      ref={rootRef as never}
       tabIndex={-1}
       aria-labelledby={title || ariaLabel ? titleId : undefined}
+      {...(overlay ? { role: 'dialog', 'aria-modal': true } : {})}
       data-form-page=""
-      className={`${className} relative min-h-[100dvh] flex flex-col outline-none`}
+      // v10.148.0 (design audit L2) — every form page is ui-pilot: its micro-labels read in sentence case.
+      className={overlay
+        ? `ui-pilot ${className} fixed inset-0 z-[70] overflow-y-auto flex flex-col outline-none sheet-rise`
+        : `ui-pilot ${className} relative min-h-[100dvh] flex flex-col outline-none`}
       style={{ background: 'var(--canvas)' }}
     >
       <header className="sticky top-0 z-20 border-b border-line" style={{ background: 'var(--canvas)' }}>
@@ -99,7 +116,7 @@ export default function FormPage({
             id={titleId}
             ref={headingRef}
             tabIndex={-1}
-            className={title ? 'display-italic text-[1.4rem] leading-none text-ink outline-none min-w-0 truncate' : 'sr-only'}
+            className={title ? 'display-italic text-headline leading-none text-ink outline-none min-w-0 truncate' : 'sr-only'}
           >
             {title ?? ariaLabel}
           </h1>
@@ -116,6 +133,7 @@ export default function FormPage({
           <div className={`${column} pt-3 pb-[max(16px,env(safe-area-inset-bottom))]`}>{footer}</div>
         </div>
       )}
-    </main>
+    </Root>
   );
+  return overlay ? createPortal(body, document.body) : body;
 }

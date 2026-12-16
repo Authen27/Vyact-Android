@@ -1,27 +1,65 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630" role="img" aria-label="Vyact — Family finance, made legible">
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630" role="img" aria-label="Vyact — the family budget app. Run your home’s money together.">
   <defs>
     <radialGradient id="pip" cx="50%" cy="40%" r="60%">
       <stop offset="0%" stop-color="#F4B6A8"/>
       <stop offset="100%" stop-color="#E26D5C"/>
     </radialGradient>
-    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0%" stop-color="#FBF7EE"/>
-      <stop offset="100%" stop-color="#F5EFE6"/>
+    <radialGradient id="glow" cx="85%" cy="0%" r="75%">
+      <stop offset="0%" stop-color="#EC8474" stop-opacity="0.28"/>
+      <stop offset="100%" stop-color="#EC8474" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="phone" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#172523"/>
+      <stop offset="100%" stop-color="#121D1C"/>
     </linearGradient>
   </defs>
-  <rect width="1200" height="630" fill="url(#bg)"/>
-  <rect x="0" y="0" width="1200" height="12" fill="#E26D5C"/>
-  <!-- pip mascot logo -->
-  <g transform="translate(110,150) scale(4.6)">
-    <path d="M18 3 C 27 3, 33 9, 33 18 C 33 27, 27 33, 18 33 C 9 33, 3 27, 3 18 C 3 9, 9 3, 18 3 Z" fill="url(#pip)" stroke="#2A2522" stroke-width="1.2"/>
-    <ellipse cx="13" cy="16" rx="1.4" ry="1.8" fill="#2A2522"/>
-    <ellipse cx="23" cy="16" rx="1.4" ry="1.8" fill="#2A2522"/>
-    <circle cx="9.5" cy="20" r="1.6" fill="#F4B6A8" opacity="0.8"/>
-    <circle cx="26.5" cy="20" r="1.6" fill="#F4B6A8" opacity="0.8"/>
-    <path d="M14 22 Q 18 25, 22 22" stroke="#2A2522" stroke-width="1.2" fill="none" stroke-linecap="round"/>
-    <path d="M18 3 Q 16 -1, 14 1 Q 17 3, 18 3 Z" fill="#85A88A" stroke="#2A2522" stroke-width="0.8"/>
+  <rect width="1200" height="630" fill="#0E1716"/>
+  <rect width="1200" height="630" fill="url(#glow)"/>
+  <rect y="0" width="1200" height="6" fill="#EC8474"/>
+
+  <!-- Brand -->
+  <g transform="translate(80 78)">
+    <g transform="scale(1.6)">
+      <path d="M18 3 C 27 3, 33 9, 33 18 C 33 27, 27 33, 18 33 C 9 33, 3 27, 3 18 C 3 9, 9 3, 18 3 Z" fill="url(#pip)" stroke="#2A2522" stroke-width="1.2"/>
+      <ellipse cx="13" cy="16" rx="1.4" ry="1.8" fill="#2A2522"/><ellipse cx="23" cy="16" rx="1.4" ry="1.8" fill="#2A2522"/>
+      <path d="M14 22 Q 18 25, 22 22" stroke="#2A2522" stroke-width="1.2" fill="none" stroke-linecap="round"/>
+      <path d="M18 3 Q 16 -1, 14 1 Q 17 3, 18 3 Z" fill="#85A88A" stroke="#2A2522" stroke-width="0.8"/>
+    </g>
+    <text x="74" y="34" font-family="Outfit, Inter, sans-serif" font-weight="700" font-size="40" fill="#E6EFEC">Vyact</text>
+    <text x="75" y="60" font-family="Inter, sans-serif" font-weight="500" font-size="20" fill="#EC8474">Family budget app</text>
   </g>
-  <text x="340" y="300" font-family="Georgia, 'Times New Roman', serif" font-style="italic" font-size="120" font-weight="600" fill="#2A2522">Vyact</text>
-  <text x="344" y="372" font-family="Inter, Segoe UI, system-ui, sans-serif" font-size="40" fill="#6B6259">Family finance, made legible.</text>
-  <text x="344" y="430" font-family="Inter, Segoe UI, system-ui, sans-serif" font-size="28" fill="#9A9087">Learn · plan · track — spend, budgets, debt &amp; net worth.</text>
+
+  <!-- The line -->
+  <text font-family="Outfit, Inter, sans-serif" font-weight="700" font-size="68" fill="#E6EFEC" letter-spacing="-1.5">
+    <tspan x="80" y="300">Run your home’s</tspan>
+    <tspan x="80" y="380">money together.</tspan>
+  </text>
+  <text x="80" y="450" font-family="Inter, sans-serif" font-size="26" fill="#A6BAB6">Budgets, bills, splits, debts and net worth —</text>
+  <text x="80" y="488" font-family="Inter, sans-serif" font-size="26" fill="#A6BAB6">one shared picture for everyone at home.</text>
+  <text x="80" y="566" font-family="Inter, sans-serif" font-weight="600" font-size="22" fill="#EC8474">vyact.app</text>
+
+  <!-- The product: an example household's month -->
+  <g transform="translate(818 96)">
+    <rect width="300" height="440" rx="34" fill="url(#phone)" stroke="#2A3936" stroke-width="2"/>
+    <text x="28" y="56" font-family="Inter, sans-serif" font-weight="600" font-size="17" fill="#E6EFEC">Here’s your month</text>
+    <rect x="24" y="78" width="122" height="78" rx="14" fill="#0F1918"/>
+    <text x="38" y="104" font-family="Inter, sans-serif" font-size="12" fill="#84998F">Left this month</text>
+    <text x="38" y="138" font-family="JetBrains Mono, monospace" font-weight="600" font-size="24" fill="#4FD9AE">$3,180</text>
+    <rect x="154" y="78" width="122" height="78" rx="14" fill="#0F1918"/>
+    <text x="168" y="104" font-family="Inter, sans-serif" font-size="12" fill="#84998F">Fixed bills</text>
+    <text x="168" y="138" font-family="JetBrains Mono, monospace" font-weight="600" font-size="24" fill="#F2C978">$2,020</text>
+    <rect x="24" y="170" width="252" height="66" rx="14" fill="#0F1918"/>
+    <text x="38" y="198" font-family="Inter, sans-serif" font-weight="600" font-size="15" fill="#E6EFEC">Put $640 aside on payday</text>
+    <text x="38" y="220" font-family="Inter, sans-serif" font-size="12" fill="#84998F">A fifth of what’s left after bills.</text>
+    <text x="28" y="270" font-family="Inter, sans-serif" font-weight="600" font-size="12" fill="#A6BAB6">Today · Wed, Dec 9</text>
+    <g font-family="Inter, sans-serif">
+      <text x="28" y="304" font-weight="600" font-size="15" fill="#E6EFEC">Groceries</text>
+      <text x="272" y="304" text-anchor="end" font-family="JetBrains Mono, monospace" font-size="15" fill="#F58A8C">−$214</text>
+      <text x="28" y="344" font-weight="600" font-size="15" fill="#E6EFEC">Electricity</text>
+      <text x="272" y="344" text-anchor="end" font-family="JetBrains Mono, monospace" font-size="15" fill="#F58A8C">−$92</text>
+      <text x="28" y="384" font-weight="600" font-size="15" fill="#E6EFEC">Sam’s salary</text>
+      <text x="272" y="384" text-anchor="end" font-family="JetBrains Mono, monospace" font-size="15" fill="#4FD9AE">+$4,800</text>
+    </g>
+    <text x="150" y="470" text-anchor="middle" font-family="Inter, sans-serif" font-size="12" fill="#84998F">Example household</text>
+  </g>
 </svg>

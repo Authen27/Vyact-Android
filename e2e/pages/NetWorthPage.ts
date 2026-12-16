@@ -71,7 +71,7 @@ export class NetWorthPage {
 
   /** The "Liquid assets" ratio card ("Money you can reach" v10.38.1–v10.103; Aurora 4.0 TERM1). */
   liquidAssets(): Locator {
-    return this.page.getByText('Liquid assets', { exact: true }).locator('..');
+    return this.page.getByText('Cash available', { exact: true }).locator('..');   // v10.147.0: lib/glossary
   }
 }
 

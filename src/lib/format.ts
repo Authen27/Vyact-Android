@@ -179,6 +179,16 @@ export function formatTime(time?: string): string {
   return normalizeTimeInput(time) ?? '';
 }
 
+/** v10.149.0 (owner critique, open item 1) — a clock time as the household reads it: "2:26 PM" for a US-format
+ *  household, "14:26" otherwise. Stored times stay "HH:MM". */
+export function displayTime(time: string | undefined, dateFormat: 'us' | 'eu' | 'iso' = 'us'): string {
+  const t = normalizeTimeInput(time);
+  if (!t) return '';
+  if (dateFormat !== 'us') return t;
+  const [h, m] = t.split(':').map(Number);
+  return `${((h + 11) % 12) + 1}:${String(m).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}`;
+}
+
 export function monthName(key: string): string {
   const [y, m] = key.split('-');
   return new Date(Number(y), Number(m) - 1, 1).toLocaleString(undefined, { month: 'short', year: 'numeric' });
@@ -241,12 +251,20 @@ export type NumberSystem = 'western' | 'indian';
  *  non-React utilities (Money component, fmt-short usages in tooltips)
  *  pick up the user's choice without prop-drilling. Defaults to western. */
 let _numberSystem: NumberSystem = 'western';
-export function setNumberSystem(s: NumberSystem) { _numberSystem = s; }
+/** v10.148.0 (design audit M1) — the number system when the household has not chosen one: lakh/crore for
+ *  rupees, thousands/millions for everything else. The setting overrides it either way. */
+export function defaultNumberSystem(currency: string | null | undefined): NumberSystem {
+  return (currency ?? '').toUpperCase() === 'INR' ? 'indian' : 'western';
+}
+let _numberSystemSet = false;
+export function setNumberSystem(s: NumberSystem) { _numberSystem = s; _numberSystemSet = true; }
 export function getNumberSystem(): NumberSystem { return _numberSystem; }
 
 export function fmtShort(amount: number, currency = 'USD', system?: NumberSystem): string {
   const cur = CURRENCIES[currency] ?? CURRENCIES.USD;
-  const sys = system ?? _numberSystem;
+  // v10.148.0 (design audit M1) — until a household's setting is applied (the server engine never applies one),
+  // a short figure groups as the full one does: lakh/crore for rupees (₹3.1L beside ₹3,14,000, not ₹314K).
+  const sys = system ?? (_numberSystemSet ? _numberSystem : defaultNumberSystem(currency));
   const n = Math.abs(amount || 0);
   const fix = (v: number) => v.toFixed(v >= 100 ? 0 : 1).replace(/\.0$/, '');
   if (sys === 'indian') {
@@ -282,4 +300,61 @@ export function formatDate(dateStr: string, format: 'us' | 'eu' | 'iso' = 'us'):
   const d = new Date(dateStr + 'T12:00:00');
   if (format === 'eu') return d.toLocaleDateString('en-GB', { day:'numeric', month:'short', year:'numeric' });
   return d.toLocaleDateString('en-US', { month:'short', day:'numeric', year:'numeric' });
+}
+
+/**
+ * v10.147.0 (UX audit F) — a period as people read it: "2026-12" → "Dec 2026", "2026-12-08" → "Dec 8, 2026" (in the
+ * person's date format). Anything else is returned unchanged. Insights showed raw ISO periods and dates.
+ */
+export function periodLabel(value: string | undefined | null, format: 'us' | 'eu' | 'iso' = 'us'): string {
+  if (!value) return '';
+  if (/^\d{4}-\d{2}$/.test(value)) return monthName(value);
+  if (/^\d{4}-\d{2}-\d{2}$/.test(value)) return formatDate(value, format === 'iso' ? 'us' : format);
+  return value;
+}
+
+// ── v10.148.0 (Part B: lists without clutter) — dates a list shows ONCE, at its day header, and short dates
+// where a row has no header. Both follow the person's date format; the year shows only when it isn't this year.
+type DateFmt = 'us' | 'eu' | 'iso';
+const dayDiff = (iso: string, todayIso: string) =>
+  Math.round((Date.parse(`${todayIso}T00:00:00Z`) - Date.parse(`${iso}T00:00:00Z`)) / 86_400_000);
+const partsOf = (iso: string) => {
+  const d = new Date(`${iso}T12:00:00Z`);
+  return {
+    wd: d.toLocaleDateString('en-GB', { weekday: 'short', timeZone: 'UTC' }),
+    wdLong: d.toLocaleDateString('en-GB', { weekday: 'long', timeZone: 'UTC' }),
+    mon: d.toLocaleDateString('en-GB', { month: 'short', timeZone: 'UTC' }),
+    monLong: d.toLocaleDateString('en-GB', { month: 'long', timeZone: 'UTC' }),
+    day: d.getUTCDate(), year: d.getUTCFullYear(),
+  };
+};
+/** "Today · Tue, Dec 9" (us), "Yesterday · Mon 8 Dec" (eu), "Fri · 2026-12-05" (iso); the year when it isn't this one. */
+export function dayHeaderLabel(iso: string, format: DateFmt = 'us', todayIso: string = today()): string {
+  const p = partsOf(iso);
+  const thisYear = iso.slice(0, 4) === todayIso.slice(0, 4);
+  const base = format === 'iso' ? `${p.wd} · ${iso}`
+    : format === 'eu' ? `${p.wd} ${p.day} ${p.mon}${thisYear ? '' : ` ${p.year}`}`
+    : `${p.wd}, ${p.mon} ${p.day}${thisYear ? '' : `, ${p.year}`}`;
+  const diff = dayDiff(iso, todayIso);
+  const rel = diff === 0 ? 'Today' : diff === 1 ? 'Yesterday' : diff === -1 ? 'Tomorrow' : '';
+  return rel ? `${rel} · ${base}` : base;
+}
+/** The whole date for a screen reader: "Friday 5 December 2026". */
+export function dayFullLabel(iso: string): string {
+  const p = partsOf(iso);
+  return `${p.wdLong} ${p.day} ${p.monLong} ${p.year}`;
+}
+/** A row's own date when it has no day header: "Today", "Yesterday", "Fri" (this week), "Dec 5" / "5 Dec", or the full
+ *  date in another year. ISO keeps the ISO date beyond this week. */
+export function shortDate(iso: string, format: DateFmt = 'us', todayIso: string = today()): string {
+  if (!iso) return '';
+  const diff = dayDiff(iso, todayIso);
+  if (diff === 0) return 'Today';
+  if (diff === 1) return 'Yesterday';
+  if (diff === -1) return 'Tomorrow';
+  const p = partsOf(iso);
+  if (Math.abs(diff) < 7) return p.wd;   // this week, either way: "Fri"
+  if (format === 'iso') return iso;
+  if (iso.slice(0, 4) !== todayIso.slice(0, 4)) return formatDate(iso, format);
+  return format === 'eu' ? `${p.day} ${p.mon}` : `${p.mon} ${p.day}`;
 }

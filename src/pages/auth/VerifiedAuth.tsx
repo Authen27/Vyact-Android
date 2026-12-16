@@ -25,10 +25,10 @@ export default function VerifiedAuth() {
     <AuthShell title="Finishing sign-in">
       <div className="text-center">
         <div className="mx-auto mb-4 h-14 w-14 rounded-full bg-sage/15 text-sage flex items-center justify-center">
-          <CheckCircle size={26} />
+          <CheckCircle size={22} />
         </div>
         <p className="text-ink-mid mb-2">Your account is verified.</p>
-        <p className="text-ink-dim text-sm inline-flex items-center gap-2 justify-center">
+        <p className="text-ink-dim text-body inline-flex items-center gap-2 justify-center">
           <Mail size={14} /> Taking you back to Vyact…
         </p>
       </div>

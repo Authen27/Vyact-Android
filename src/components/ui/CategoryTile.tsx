@@ -18,7 +18,7 @@ export default function CategoryTile({ icon, color, size = 34, className = '' }:
         width: size,
         height: size,
         fontSize: Math.round(size * 0.47),
-        background: `color-mix(in srgb, ${color || 'hsl(var(--denim))'} 15%, transparent)`,
+        background: `color-mix(in srgb, ${color || 'hsl(var(--denim))'} 16%, transparent)`,
         boxShadow: 'var(--neu-sm)',
       }}
     >

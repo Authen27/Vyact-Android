@@ -53,9 +53,9 @@ export interface ScheduleSummaryInput {
   amount: string;           // formatted money, '' when not entered yet
   what: string;             // the description, else the category label
   rule: RRule;
-  type: 'expense' | 'income' | 'investment';
+  type: 'expense' | 'income' | 'investment' | 'transfer';
   account?: string;         // account name
-  into?: string;            // an investment's asset name
+  into?: string;            // an investment's asset name, or a transfer's destination account
   autoConfirm: boolean;
   nextDue?: string | null;  // YYYY-MM-DD
   todayISO: string;
@@ -66,7 +66,7 @@ export function scheduleSummary(s: ScheduleSummaryInput): string {
   const head = [s.amount, s.what].filter(Boolean).join(' ');
   const where = s.type === 'income'
     ? (s.account ? `into ${s.account}` : '')
-    : s.type === 'investment'
+    : s.type === 'investment' || s.type === 'transfer'
       ? [s.account && `from ${s.account}`, s.into && `into ${s.into}`].filter(Boolean).join(' ')
       : (s.account ? `from ${s.account}` : '');
   const main = [head, cadence(s.rule, year), where].filter(Boolean).join(', ');

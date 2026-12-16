@@ -12,9 +12,9 @@
 // HalfSheet and Modal both render through this, so there is ONE dialog
 // behaviour to test.
 
-import { type ReactNode, useRef } from 'react';
+import { type ReactNode, type PointerEvent as ReactPointerEvent, useRef } from 'react';
 import * as Dialog from '@radix-ui/react-dialog';
-import { motion } from 'framer-motion';
+import { motion, useDragControls, type PanInfo } from 'framer-motion';
 import { X } from 'lucide-react';
 import { scrim, sheetUp } from '../../lib/motion';
 
@@ -54,6 +54,22 @@ export default function AccessibleDialog({
 }: Props) {
   const isSheet = variant === 'sheet';
   const opener = useRef<HTMLElement | null>(null);
+  // v10.148.0 (motion spec C) — on a phone a sheet can be DRAGGED down to close, the first thing a phone user
+  // tries. The drag starts only from the header (grabber, title, close), so scrolling the content never drags the
+  // sheet. Past a quarter of its height, or a flick faster than 600 px/s, it closes; otherwise it springs back.
+  // It works with reduced motion too (a drag is the person's own movement).
+  const drag = useDragControls();
+  const panel = useRef<HTMLDivElement>(null);
+  const phone = () => typeof window !== 'undefined' && window.matchMedia('(max-width: 639px)').matches;
+  const startDrag = (e: ReactPointerEvent) => {
+    if (!isSheet || !phone()) return;
+    if ((e.target as HTMLElement).closest('button, a, input, select, textarea')) return;
+    drag.start(e);
+  };
+  const endDrag = (_: unknown, info: PanInfo) => {
+    const h = panel.current?.offsetHeight ?? 600;
+    if (info.offset.y > h * 0.25 || info.velocity.y > 600) onClose();
+  };
   return (
     <Dialog.Root open={open} onOpenChange={(o) => { if (!o) onClose(); }}>
       <Dialog.Portal>
@@ -78,12 +94,19 @@ export default function AccessibleDialog({
               : `fixed z-[201] left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-full ${MODAL_WIDTH[size]} glass-panel rounded-r4 max-h-[90vh] flex flex-col outline-none`
           }`}
         >
-          <motion.div variants={sheetUp} initial={false} animate="visible" exit="exit" className="flex flex-col min-h-0 max-h-full">
+          <motion.div ref={panel} variants={sheetUp} initial={isSheet ? 'hidden' : false} animate="visible" exit="exit" className="flex flex-col min-h-0 max-h-full"
+            drag={isSheet ? 'y' : false} dragControls={drag} dragListener={false}
+            dragConstraints={{ top: 0, bottom: 0 }} dragElastic={{ top: 0, bottom: 0.7 }} dragSnapToOrigin
+            onDragEnd={endDrag}>
+            {/* The grabber: the visual cue that the sheet drags (phones only). */}
+            {isSheet && <div aria-hidden className="sm:hidden mx-auto mt-2 h-1 w-9 rounded-full flex-shrink-0" style={{ background: 'var(--ff-line-2)' }}
+              onPointerDown={startDrag} />}
             {/* Audit 6.1 — the close affordance is a REAL control with a ≥44px
                 touch target (the grabber was 5px). Visible on every breakpoint. */}
-            <div className={`flex items-center ${title ? 'justify-between' : 'justify-end'} px-5 pt-2 sm:pt-4 pb-2 flex-shrink-0 ${title ? 'sm:border-b sm:border-line' : ''}`}>
+            <div onPointerDown={startDrag} style={isSheet ? { touchAction: 'none' } : undefined}
+              className={`flex items-center ${title ? 'justify-between' : 'justify-end'} px-5 pt-2 sm:pt-4 pb-2 flex-shrink-0 ${title ? 'sm:border-b sm:border-line' : ''}`}>
               {title && (
-                <Dialog.Title className="display-italic text-[1.4rem] leading-none text-ink">
+                <Dialog.Title className="display-italic text-headline leading-none text-ink">
                   {title}
                 </Dialog.Title>
               )}
@@ -91,7 +114,7 @@ export default function AccessibleDialog({
                 aria-label="Close"
                 className="min-w-[44px] min-h-[44px] -m-2 flex items-center justify-center text-ink-dim hover:text-ink transition-colors rounded-full"
               >
-                <X size={18} />
+                <X size={20} />
               </Dialog.Close>
             </div>
             {!title && ariaLabel && (

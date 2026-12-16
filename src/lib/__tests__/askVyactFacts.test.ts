@@ -425,7 +425,7 @@ describe('capture seeding (F6, F7)', () => {
         : 'this phrase call should never happen');
     const turn = await runAssistant('spent 45 on groceries today', makeCtx(), new LlmBackend(call), 0);
     expect(call).toHaveBeenCalledTimes(1);              // classify only
-    expect(turn.reply).toContain('nothing is recorded until you do');
+    expect(turn.reply).toContain('Nothing is recorded until you do');   // v10.148.0: a short line; the card shows the details
     expect(turn.seed?.amount).toBe(45);
     expect(turn.clarify).toBe(false);
   });

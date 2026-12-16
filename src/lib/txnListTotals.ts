@@ -25,6 +25,26 @@ export function listNet(txns: Transaction[], baseCurrency: string): number {
   return totalBalance(txns, baseCurrency, {});
 }
 
+/**
+ * v10.148.0 (list option B) — money in and money out over the given rows, counted exactly like `listNet` (so
+ * in − out equals the net): reportable rows only, at the effective amount (your share of a split).
+ */
+export function listInOut(txns: Transaction[], baseCurrency: string): { inflow: number; outflow: number } {
+  const inflow = totalBalance(txns.filter(t => t.type === 'income'), baseCurrency, {});
+  const outflow = -totalBalance(txns.filter(t => t.type === 'expense'), baseCurrency, {});
+  return { inflow, outflow };
+}
+
+/**
+ * v10.148.0 (list option B) — what a day spent, and over how many spends. The list shows a day's figure only when
+ * there are two or more, so it never repeats the single row under it, and never a net (a payday "net" hid the
+ * mortgage paid the same day).
+ */
+export function daySpend(txns: Transaction[], baseCurrency: string): { spent: number; count: number } {
+  const spends = reportableTxns(txns).filter(t => t.type === 'expense');
+  return { spent: -totalBalance(spends, baseCurrency, {}), count: spends.length };
+}
+
 /** Per-day income and expense for one month (YYYY-MM), counted like the dashboard. */
 export function dayTotalsForMonth(txns: Transaction[], monthKey: string, baseCurrency: string): Map<string, { income: number; expense: number }> {
   const map = new Map<string, { income: number; expense: number }>();

@@ -40,7 +40,7 @@ export default function HouseholdSheet({ open, onClose }: { open: boolean; onClo
       ariaLabel="Your households"
       header={
         <div className="pt-6 pb-3.5">
-          <h2 className="font-display text-2xl font-bold text-ink leading-none tracking-tight">Your households</h2>
+          <h2 className="font-display text-headline font-bold text-ink leading-none tracking-tight">Your households</h2>
           <div className="mono-label mt-1.5">Each keeps its own data &amp; roles</div>
         </div>
       }
@@ -80,7 +80,7 @@ export default function HouseholdSheet({ open, onClose }: { open: boolean; onClo
                   {stack.map((m, i) => (
                     <span
                       key={m.id}
-                      className="w-[30px] h-[30px] rounded-full flex items-center justify-center text-white font-display font-bold text-[11px]"
+                      className="w-[30px] h-[30px] rounded-full flex items-center justify-center text-white font-display font-bold text-caption"
                       style={{
                         background: i === 0 ? 'var(--coral-grad)' : deterministicColor(m.name || m.id),
                         marginLeft: i === 0 ? 0 : -8,
@@ -94,7 +94,7 @@ export default function HouseholdSheet({ open, onClose }: { open: boolean; onClo
                 </span>
               ) : (
                 <span
-                  className="w-[30px] h-[30px] rounded-full flex items-center justify-center font-display font-bold text-[11px] flex-shrink-0"
+                  className="w-[30px] h-[30px] rounded-full flex items-center justify-center font-display font-bold text-caption flex-shrink-0"
                   style={{ background: 'var(--coral-grad)', color: 'var(--accent-ink)' }}
                   aria-hidden
                 >
@@ -102,11 +102,11 @@ export default function HouseholdSheet({ open, onClose }: { open: boolean; onClo
                 </span>
               )}
               <div className="flex-1 min-w-0">
-                <div className="font-display font-bold text-[16px] text-ink truncate">{h.name}</div>
-                <div className="mono-label mt-0.5 text-[9px]">{sub}</div>
+                <div className="font-display font-bold text-lead text-ink truncate">{h.name}</div>
+                <div className="mono-label mt-0.5 text-caption">{sub}</div>
               </div>
               {on
-                ? <span className="mono-label px-2 py-0.5 rounded-pill flex-shrink-0" style={{ background: 'color-mix(in srgb, var(--accent) 15%, transparent)', color: 'var(--accent-text)' }}>Active</span>
+                ? <span className="mono-label px-2 py-0.5 rounded-full flex-shrink-0" style={{ background: 'color-mix(in srgb, var(--accent) 16%, transparent)', color: 'var(--accent-text)' }}>Active</span>
                 : <ChevronRight size={16} className="text-ink-dim flex-shrink-0" />}
             </button>
           );
@@ -114,7 +114,7 @@ export default function HouseholdSheet({ open, onClose }: { open: boolean; onClo
 
         <button
           onClick={() => { onClose(); navigate('/households'); }}
-          className="flex items-center justify-center gap-2 py-3.5 rounded-r3 font-display font-semibold text-[14px] text-ink-dim"
+          className="flex items-center justify-center gap-2 py-3.5 rounded-r3 font-display font-semibold text-body text-ink-dim"
           style={{ border: '1.5px dashed hsl(var(--line2))' }}
         >
           <Plus size={16} /> New household

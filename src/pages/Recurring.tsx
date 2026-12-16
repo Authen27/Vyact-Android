@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { Repeat, Trash2, Pencil, ChevronRight } from 'lucide-react';
+import { Repeat, Trash2, Pencil, ChevronRight, Plus } from 'lucide-react';
 import CategoryTile from '../components/ui/CategoryTile';
 import { useStore } from '../store';
 import { Panel } from '../components/ui/Card';
@@ -11,12 +11,16 @@ import CategoryPicker from '../components/ui/CategoryPicker';
 import { Field, Select } from '../components/ui/Input';
 import { AmountField } from '../components/ui/NumericKeypad';
 import { parseAmount } from '../lib/amountInput';
-import HalfSheet from '../components/ui/HalfSheet';
+import FormPage from '../components/ui/FormPage';
+import FormFooter from '../components/ui/FormFooter';
+import DateField from '../components/ui/DateField';
+import { focusFirstInvalid, type FieldErrors } from '../lib/formErrors';
 import FormSection from '../components/ui/FormSection';
 import SegmentedControl from '../components/ui/SegmentedControl';
 import { scheduleSummary } from '../lib/scheduleSummary';
 import BillCalendar from '../components/recurring/BillCalendar';
-import { formatDate, today, addDaysISO, fmt } from '../lib/format';
+import { formatDate, today, addDaysISO, fmt, shortDate } from '../lib/format';
+import { loanPaymentWord } from '../lib/glossary';
 import { getCat, CURRENCIES } from '../constants';
 import type { RecurrenceFreq, RecurringSchedule } from '../types';
 import type { RecurringSeed } from '../lib/askVyactResponses';
@@ -27,16 +31,20 @@ import { loanEmiRows, type LoanEmiRow } from '../lib/loanRecurring';
 import { clearsLabel } from '../lib/loanSchedule';
 import PageHead from '../components/ui/PageHead';
 import { writeSetupFlag } from '../lib/setupChecklist';
-import { confirmSheet } from '../lib/confirmSheet';
-import { deleteScheduleRequest } from '../lib/confirmCopy';
+import { useHeldRemovals } from '../lib/useHeldRemovals';
+import { METRIC } from '../lib/glossary';
+import { ListDetail } from '../components/layout/PageShapes';
 
-type SchedType = 'expense' | 'income' | 'investment';
+// v10.148.0 (design audit M4) — a transfer too: a savings sweep or a SIP paid from one account into another.
+type SchedType = 'expense' | 'income' | 'transfer' | 'investment';
+type SchedField = 'amount' | 'name' | 'category' | 'account' | 'to' | 'until';
 type MonthlyMode = 'dom' | 'nth';
 type EndsKind = 'never' | 'count' | 'until';
 
 const TYPE_META: Record<SchedType, { label: string; emoji: string }> = {
   expense:    { label: 'Expense',    emoji: '💸' },
   income:     { label: 'Income',     emoji: '💰' },
+  transfer:   { label: 'Transfer',   emoji: '🔄' },
   investment: { label: 'Investment', emoji: '📈' },
 };
 
@@ -68,17 +76,13 @@ export default function Recurring() {
   const upsert = useStore(s => s.upsertRecurring);
   const remove = useStore(s => s.removeRecurring);
   // CF7 — one delete for the row (desktop) and the editor (FIT2: on phones the editor holds it).
+  // v10.149.0 (interaction audit #1) — no question first: the schedule goes at once with Undo and is deleted
+  // when Undo's time is up. Entries it already made stay; future ones stop (as the old sheet said).
+  const { hidden: heldSchedules, hold } = useHeldRemovals();
   async function deleteSchedule(s: RecurringSchedule): Promise<boolean> {
-    const made = useStore.getState().transactions.filter(t => t.recurringScheduleId === s.id).length;
-    if (!(await confirmSheet(deleteScheduleRequest({ name: s.transactionTemplate.description || getCat(s.transactionTemplate.category).label, made })))) return false;
-    try {
-      await remove(s.id);
-      toast('Schedule deleted', 'info');
-      return true;
-    } catch (e) {
-      toast(`Could not delete: ${(e as Error).message}`, 'error');
-      return false;
-    }
+    const name = s.transactionTemplate.description || getCat(s.transactionTemplate.category).label;
+    hold(s.id, `${name} schedule deleted · past entries stay`, () => remove(s.id));
+    return true;
   }
   const baseCur = useStore(s => s.profile.baseCurrency);
   const dateFormat = useStore(s => s.profile.dateFormat);
@@ -94,7 +98,7 @@ export default function Recurring() {
   const openAddDebt = useStore(s => s.openAddDebt);
   const loanRows = useMemo(() => loanEmiRows(debts, accounts, transactions, baseCur), [debts, accounts, transactions, baseCur]);
   // E-3: the leftover EMI schedules are retired — never listed beside the loan's own EMI.
-  const listed = useMemo(() => schedules.filter(s => !isLoanEmiSchedule(s)), [schedules]);
+  const listed = useMemo(() => schedules.filter(s => !isLoanEmiSchedule(s) && !heldSchedules.has(s.id)), [schedules, heldSchedules]);
   const switchSlot = useRef(false);
 
   /** "Record automatically" is the LOAN's switch; turning it on needs the paying account and the next EMI date. */
@@ -166,9 +170,14 @@ export default function Recurring() {
   const [annualMonth, setAnnualMonth] = useState<number>(todayMonth());
   const [annualDay, setAnnualDay] = useState<number>(todayDom());
 
+  // v10.148.0 (design audit H3) — what is missing, under its field, after Save (never before any input).
+  const [errors, setErrors] = useState<FieldErrors<SchedField>>({});
+  const clearErr = (k: SchedField) => setErrors(e => (e[k] ? { ...e, [k]: undefined } : e));
+
   function resetForm() {
+    // v10.148.0 (design audit M4) — no category is chosen for the person (it opened on Rent / Mortgage).
     setType('expense'); setFreq('monthly'); setName(''); setAmount('');
-    setCategory('rent_mortgage'); setAutoConfirm(true); setReminderLead(3);
+    setCategory(''); setAutoConfirm(true); setReminderLead(3); setErrors({});
     setOwnerMemberId(''); setEndsKind('never'); setEndsCount('12');
     setEndsUntil(addDaysISO(today(), 365)); setRuleInterval(1); setShortMonthPolicy('last_day');
     setAccountId(''); setToAccountId('');
@@ -214,21 +223,24 @@ export default function Recurring() {
     if (type === 'expense' && category === 'loan_emi') {
       const emi = parseAmount(amount);
       setOpen(false); setEditing(null);
-      toast('An EMI is paid by its loan — add the loan, and its EMIs show here under Loan EMIs', 'info');
+      toast('A loan payment is made by its loan — add the loan, and its payments show here under Loan payments', 'info');
       openAddDebt({ mode: 'new', name: name.trim() || 'Loan', ...(emi > 0 ? { emi } : {}), autoRecord: true });
       return;
     }
-    if (!name || !amount) { toast('Enter a name and amount', 'error'); return; }
-    // Refuse to save a schedule that cannot produce a storable transaction.
-    // `ck_txn_accounts_by_type` rejects an account-less row with 23514, and the
-    // failure used to surface only as a transaction that silently never synced.
-    if (!accountId) { toast('Choose an account for this schedule', 'error'); return; }
-    if (type === 'investment' && !toAccountId) {
-      toast('Choose the investment to put this into', 'error'); return;
-    }
-    if (endsKind === 'until' && (!endsUntil || endsUntil < today())) {
-      toast('Choose an end date from today on', 'error'); return;
-    }
+    // v10.148.0 (design audit H3) — every problem under its field at once, focus on the first.
+    // Refuse to save a schedule that cannot produce a storable transaction: `ck_txn_accounts_by_type` rejects an
+    // account-less row with 23514, and the failure used to surface only as a transaction that never synced.
+    const e: FieldErrors<SchedField> = {};
+    if (!(parseAmount(amount) > 0)) e.amount = 'Enter the amount';
+    if (!name.trim()) e.name = 'Describe it — e.g. Rent, Salary';
+    if ((type === 'expense' || type === 'income') && !category) e.category = 'Choose a category';
+    if (!accountId) e.account = type === 'income' ? 'Choose the account it goes into' : 'Choose the account it comes from';
+    if (type === 'investment' && !toAccountId) e.to = 'Choose the investment to put this into';
+    if (type === 'transfer' && !toAccountId) e.to = 'Choose the account it goes into';
+    if (type === 'transfer' && toAccountId && toAccountId === accountId) e.to = 'Choose a different account from the one it comes from';
+    if (endsKind === 'until' && (!endsUntil || endsUntil < today())) e.until = 'Choose an end date from today on';
+    setErrors(e);
+    if (Object.values(e).some(Boolean)) { focusFirstInvalid(); return; }
     const rule = buildRule();
     const policy: ShortMonthPolicy = needsMonthEndRule ? shortMonthPolicy : 'last_day';
     const dom = (freq === 'monthly' || freq === 'custom_day') && monthlyMode === 'dom' ? dayOfMonth : undefined;
@@ -256,7 +268,7 @@ export default function Recurring() {
       transactionTemplate: {
         ...(editing?.transactionTemplate || {}),
         type, amount: parseAmount(amount), description: name,
-        category: type === 'investment' ? '' : category,
+        category: type === 'investment' || type === 'transfer' ? '' : category,
         currency: baseCur, recurring: freq === 'custom_day' ? 'monthly' : freq,
         memberId: ownerMemberId || undefined,
         // The per-type matrix `ck_txn_accounts_by_type` enforces: an expense
@@ -265,8 +277,9 @@ export default function Recurring() {
         // default is omitted, never sent as explicit null.
         // v10.26.0 (R4) — an investment moves money FROM an account INTO an
         // asset, so it names `assetId`, never a second account.
+        // v10.148.0 (M4) — a transfer moves FROM one account TO another (both named).
         accountId:   type === 'income' ? undefined : (accountId || undefined),
-        toAccountId: type === 'income' ? (accountId || undefined) : undefined,
+        toAccountId: type === 'income' ? (accountId || undefined) : type === 'transfer' ? (toAccountId || undefined) : undefined,
         assetId:     type === 'investment' ? (toAccountId || undefined) : undefined,
       },
       frequency: freq,
@@ -307,11 +320,12 @@ export default function Recurring() {
       const n = parseAmount(amount);
       return scheduleSummary({
         amount: n > 0 ? fmt(n, baseCur) : '',
-        what: name.trim() || (type === 'investment' ? 'investment' : getCat(category).label),
+        what: name.trim() || (type === 'investment' ? 'investment' : type === 'transfer' ? 'transfer' : category ? getCat(category).label : ''),
         rule,
         type,
         account: accounts.find(a => a.id === accountId)?.name,
-        into: type === 'investment' ? investmentAssets.find(a => a.id === toAccountId)?.name : undefined,
+        into: type === 'investment' ? investmentAssets.find(a => a.id === toAccountId)?.name
+          : type === 'transfer' ? accounts.find(a => a.id === toAccountId)?.name : undefined,
         autoConfirm,
         nextDue: scheduleDatesAfterSave(rule, policy, editing)?.nextDueDate ?? null,
         todayISO: today(),
@@ -323,16 +337,19 @@ export default function Recurring() {
 
   function populateFromSchedule(s: RecurringSchedule) {
     setEditing(s);
-    setType((['expense','income','investment'] as const).includes(s.transactionTemplate.type as SchedType) ? s.transactionTemplate.type as SchedType : 'expense');
+    setErrors({});
+    const sType = (['expense','income','transfer','investment'] as const).includes(s.transactionTemplate.type as SchedType) ? s.transactionTemplate.type as SchedType : 'expense';
+    setType(sType);
     setFreq(s.frequency);
     setName(s.transactionTemplate.description);
     setAmount(String(s.transactionTemplate.amount));
-    setCategory(s.transactionTemplate.category || 'rent_mortgage');
+    setCategory(s.transactionTemplate.category || '');
     setAutoConfirm(s.autoConfirm);
     setReminderLead(([1,3,7] as const).includes(s.reminderLeadDays as 1|3|7) ? (s.reminderLeadDays as 1|3|7) : 3);
     setOwnerMemberId(s.ownerMemberId ?? s.transactionTemplate.memberId ?? '');
-    setAccountId(s.transactionTemplate.accountId ?? '');
-    setToAccountId(s.transactionTemplate.assetId ?? s.transactionTemplate.toAccountId ?? '');
+    // An income's account is its destination (toAccountId); every other type's is its source.
+    setAccountId((sType === 'income' ? s.transactionTemplate.toAccountId : s.transactionTemplate.accountId) ?? '');
+    setToAccountId(sType === 'income' ? '' : (s.transactionTemplate.assetId ?? s.transactionTemplate.toAccountId ?? ''));
     // Restore the sub-fields from the schedule's rule — its RRULE, or the one its columns describe
     // (W3e: a legacy weekly schedule used to reopen on today's weekday, not its own).
     const r = ruleOf(s);
@@ -392,11 +409,15 @@ export default function Recurring() {
     <div className="ui-pilot">
       <PageHead
         title="Recurring"
-        action={{ label: '+ Add Schedule', entity: 'schedule', onClick: () => { resetForm(); setEditing(null); setOpen(true); } }}
+        action={{ label: 'Add schedule', icon: true, entity: 'schedule', onClick: () => { resetForm(); setEditing(null); setOpen(true); } }}
       />
 
+      {/* v10.148.0 (desktop templates) — list and panel: the summary sits beside the list from 1024px up, and
+          above it on phones and tablets, exactly where it was. */}
+      <ListDetail asideLabel="Bill calendar" aside={<>
       {/* v10.32.0 — the approval-aware bill calendar replaces the 7-day strip. */}
       <BillCalendar />
+      </>}>
 
       {/* Track E, E6a (owner, 13 Oct 2026) — each live loan's EMI, mirrored from the loan: never a
           schedule, so it can never be scheduled twice. The switch is the loan's own autoRecord. */}
@@ -404,43 +425,49 @@ export default function Recurring() {
           shows once a loan exists: an empty panel pushed the schedule list under the floating Add button
           (Lane A, recurring-lifecycle CON-E2E-038 at 1280×720). */}
       {loanRows.length > 0 && (
-        <Panel title="Loan EMIs" sub="From your loans · paid by the loan, never by a schedule"
-          action={<button type="button" className="btn-secondary text-sm min-h-[36px] px-3" data-testid="add-loan-emi"
-            onClick={() => openAddDebt({ mode: 'new', name: 'Loan', autoRecord: true })}>+ Add loan EMI</button>}>
+        <Panel title={METRIC.loanPayments.label} sub="Paid from each loan's page"
+          action={<button type="button" className="btn-secondary text-body min-h-[36px] px-3" data-testid="add-loan-emi"
+            onClick={() => openAddDebt({ mode: 'new', name: 'Loan', autoRecord: true })}><Plus size={14} aria-hidden /> Add loan payment</button>}>
           {loanRows.map(row => {
             const cat = getCat('loan_emi');
             const clears = clearsLabel(row.clearsOn);
             return (
               <div key={row.debt.id} data-testid="loan-emi-row"
                 className="flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-3 border-b border-line last:border-b-0">
-                <div className="w-9 h-9 rounded-md flex items-center justify-center text-base flex-shrink-0" style={{ background: cat.color + '22' }}>
+                <div className="w-9 h-9 rounded-r2 flex items-center justify-center text-lead flex-shrink-0" style={{ background: cat.color + '22' }}>
                   {cat.icon}
                 </div>
                 <div className="flex-1 min-w-0">
-                  <div className="font-semibold text-ink truncate">{row.debt.name} EMI</div>
-                  <div className="text-[12px] text-ink-dim mt-px truncate">
-                    {row.date ? `EMI #${row.no} · next ${formatDate(row.date, dateFormat)}` : 'No next EMI date yet'}
+                  {/* v10.148.0 (Part B; audit 4) — "payment" outside INR; line 2 is which payment and where from; the
+                      next date sits under the amount; when it clears is on the loan. */}
+                  <div className="font-semibold text-ink truncate">{row.debt.name} {loanPaymentWord(baseCur) === 'EMI' ? 'EMI' : 'payment'}</div>
+                  <div className="text-meta text-ink-dim mt-px truncate" title={clears ? `Clears ${clears}` : undefined}>
+                    {row.date
+                      ? `#${row.no}${row.debt.tenureMonths ? ` of ${row.debt.tenureMonths}` : ''}`
+                      : `No next ${loanPaymentWord(baseCur) === 'EMI' ? 'EMI' : 'payment'} date yet`}
                     {row.fundingAccount ? ` · from ${row.fundingAccount.name}` : ''}
-                    {clears ? ` · clears ${clears}` : ''}
                   </div>
                 </div>
-                <div className="text-[0.86rem] font-medium text-terra">
-                  <Money amount={row.amount} currency={baseCur} className="font-medium" />
+                <div className="text-right flex-shrink-0">
+                  <div className="text-body font-medium text-ink">
+                    <Money amount={row.amount} currency={baseCur} className="font-medium" />
+                  </div>
+                  {row.date && <div className="text-meta text-ink-dim">{shortDate(row.date, dateFormat)}</div>}
                 </div>
                 <div className="flex items-center gap-2 w-full sm:w-auto justify-end">
-                  <span className="text-[11.5px] text-ink-dim">{row.autoRecord ? 'Records on its date' : 'You pay it'}</span>
+                  <span className="text-meta text-ink-dim">{row.autoRecord ? 'Records on its date' : 'You pay it'}</span>
                   <button type="button" role="switch" aria-checked={row.autoRecord}
                     aria-label={`Record each ${row.debt.name} EMI automatically`}
                     title={row.needs.length && !row.autoRecord ? 'Needs the paying account and the next EMI date — opens the loan' : 'Record each EMI automatically'}
                     onClick={() => toggleAutoRecord(row)}
-                    className="relative w-[44px] h-[26px] rounded-pill border-none cursor-pointer flex-shrink-0"
+                    className="relative w-[44px] h-[26px] rounded-full border-none cursor-pointer flex-shrink-0"
                     style={{ background: row.autoRecord ? 'color-mix(in srgb, hsl(var(--sage)) 40%, var(--sunken))' : 'var(--sunken)', boxShadow: 'var(--neu-inset)' }}>
                     <i aria-hidden className="absolute top-[3px] w-5 h-5 rounded-full transition-[left] duration-150"
                       style={{ left: row.autoRecord ? 21 : 3, background: row.autoRecord ? 'hsl(var(--sage))' : 'var(--ff-ink-3)', boxShadow: '0 1px 3px rgba(0,0,0,.3)' }} />
                   </button>
-                  <button type="button" className="btn-secondary text-sm min-h-[36px] px-3" onClick={() => navigate(`/debts?pay=${row.debt.id}`)}>Pay</button>
+                  <button type="button" className="btn-secondary text-body min-h-[36px] px-3" onClick={() => navigate(`/debts?pay=${row.debt.id}`)}>Pay</button>
                   <button type="button" onClick={() => openEditDebt(row.debt)} className="row-action" aria-label={`Edit ${row.debt.name}`} title="Edit loan">
-                    <Pencil size={14} strokeWidth={1.6} />
+                    <Pencil size={14} />
                   </button>
                 </div>
               </div>
@@ -449,11 +476,11 @@ export default function Recurring() {
         </Panel>
       )}
 
-      <Panel title="Active Schedules">
+      <Panel title="Active schedules">
         {listed.length === 0
           ? <EmptyState icon={<Repeat size={22} />} title="No recurring schedules yet"
               message="Set up rent, salary and subscriptions once, and each one is posted or asked for on its date."
-              action={{ label: '+ Add a schedule', onClick: () => { resetForm(); setEditing(null); setOpen(true); } }} />
+              action={{ label: 'Add a schedule', onClick: () => { resetForm(); setEditing(null); setOpen(true); } }} />
           : listed.map(s => {
               const cat = getCat(s.transactionTemplate.category);
               return (
@@ -470,15 +497,21 @@ export default function Recurring() {
                     {/* Board B — schedules read as human sentences ("Monthly on
                         the 16th"), not raw frequency codes. Legacy rows without
                         an rrule fall back to the frequency word. */}
-                    <div className="text-[12px] text-ink-dim mt-px truncate">
-                      {(() => {
+                    {/* v10.148.0 (Part B) — line 2 is the rule; "asks first" is a small badge; the next date sits under
+                        the amount (it truncated as the third and fourth facts of one line). */}
+                    <div className="text-meta text-ink-dim mt-px flex items-center gap-1.5 min-w-0">
+                      <span className="truncate">{(() => {
                         try { return describeRRule(ruleOf(s)); }
                         catch { return s.frequency; }
-                      })()} · next {formatDate(s.nextDueDate, dateFormat)} · {s.autoConfirm ? 'posts automatically' : 'asks first'}
+                      })()}</span>
+                      {!s.autoConfirm && <span className="flex-shrink-0 text-caption px-1.5 rounded-full" style={{ color: 'var(--info-text)', boxShadow: 'inset 0 0 0 1px color-mix(in srgb, hsl(var(--denim)) 30%, transparent)' }}>asks first</span>}
                     </div>
                   </div>
-                  <div className={`text-[0.86rem] font-medium ${s.transactionTemplate.type === 'income' ? 'text-sage' : 'text-terra'}`}>
-                    <Money amount={s.transactionTemplate.amount} currency={baseCur} className="font-medium" signed={s.transactionTemplate.type === 'income'} />
+                  <div className="text-right flex-shrink-0">
+                    <div className={`text-body font-medium ${s.transactionTemplate.type === 'income' ? 'text-sage' : 'text-ink'}`}>
+                      <Money amount={s.transactionTemplate.amount} currency={baseCur} className="font-medium" signed={s.transactionTemplate.type === 'income'} />
+                    </div>
+                    <div className="text-meta text-ink-dim" title={formatDate(s.nextDueDate, dateFormat)}>next {shortDate(s.nextDueDate, dateFormat)}</div>
                   </div>
                   {/* The delete used to be `remove(s.id); toast('Schedule
                       deleted')` — fire-and-forget, with the success toast on the
@@ -491,44 +524,35 @@ export default function Recurring() {
                       write actually succeeded. */}
                   <div className="hidden sm:flex gap-1 flex-shrink-0">
                     <button onClick={() => { populateFromSchedule(s); setOpen(true); }} className="row-action" aria-label="Edit schedule" title="Edit">
-                      <Pencil size={14} strokeWidth={1.6} />
+                      <Pencil size={14} />
                     </button>
                     <button onClick={() => { void deleteSchedule(s); }} className="row-action danger" aria-label="Delete schedule" title="Delete">
-                      <Trash2 size={14} strokeWidth={1.6} />
+                      <Trash2 size={14} />
                     </button>
                   </div>
-                  <ChevronRight size={15} aria-hidden className="sm:hidden text-ink-dim flex-shrink-0" />
+                  <ChevronRight size={16} aria-hidden className="sm:hidden text-ink-dim flex-shrink-0" />
                 </div>
               );
             })
         }
       </Panel>
 
-      <HalfSheet open={open} onClose={() => { setOpen(false); setEditing(null); }} title={editing ? 'Edit Recurring Schedule' : 'Add Recurring Schedule'}
+      </ListDetail>
+      {/* v10.148.0 (design audit H2) — the shared form shell (was a centred sheet), drawn over the page. */}
+      <FormPage overlay open={open} onClose={() => { setOpen(false); setEditing(null); }} title={editing ? 'Edit schedule' : 'Add schedule'}
+        helpTopicId="recurring"
         footer={
-          <div>
-            <button type="button" onClick={save} disabled={saving} aria-busy={saving}
-              className="btn-primary w-full h-[50px] text-[15.5px] rounded-r3 disabled:opacity-60">
-              {saving ? 'Saving…' : editing ? 'Update schedule' : 'Save schedule'}
-            </button>
-            <div className="flex justify-center gap-6 mt-1">
-              <button type="button" onClick={() => { setOpen(false); setEditing(null); }}
-                className="min-h-[44px] px-2 text-[13.5px] font-medium text-ink-mid hover:text-ink">
-                Cancel
-              </button>
-              {editing && (
-                <button type="button" onClick={async () => { if (await deleteSchedule(editing)) { setOpen(false); setEditing(null); } }}
-                  className="min-h-[44px] px-2 text-[13.5px] font-medium" style={{ color: 'var(--crit-text)' }}>
-                  Delete schedule
-                </button>
-              )}
-            </div>
-          </div>
+          <FormFooter
+            onCancel={() => { setOpen(false); setEditing(null); }}
+            saving={saving}
+            primary={{ label: editing ? 'Save changes' : 'Add schedule', onClick: () => void save() }}
+            destructive={editing ? { label: 'Delete schedule', onClick: () => { void (async () => { if (await deleteSchedule(editing)) { setOpen(false); setEditing(null); } })(); } } : undefined}
+          />
         }
       >
         {/* Aurora 4.0 RE1 — one live line on what this schedule will do, above ten-plus controls. */}
         {open && (
-          <p className="well px-3.5 py-2.5 text-[13px] leading-snug text-ink mb-3" data-testid="schedule-summary" aria-live="polite">
+          <p className="well px-3.5 py-2.5 text-small leading-snug text-ink mb-3" data-testid="schedule-summary" aria-live="polite">
             {liveSummary() || 'Fill in the amount and when it repeats.'}
           </p>
         )}
@@ -537,8 +561,8 @@ export default function Recurring() {
         <FormSection title="What">
         {/* Track chips — centered, matches Add Transaction's board M4 row. */}
         <div className="flex gap-1.5 flex-wrap justify-center mb-3">
-          {(['expense', 'income', 'investment'] as const).map(t => (
-            <Chip key={t} on={type === t} onClick={() => setType(t)}>
+          {(['expense', 'income', 'transfer', 'investment'] as const).map(t => (
+            <Chip key={t} on={type === t} onClick={() => { setType(t); setErrors({}); }}>
               <span aria-hidden>{TYPE_META[t].emoji}</span>{TYPE_META[t].label}
             </Chip>
           ))}
@@ -546,18 +570,21 @@ export default function Recurring() {
 
         {/* Amount hero — bare, same as Add Transaction. */}
         <div className="py-1 mb-1">
-          <AmountField value={amount} currencySymbol={CURRENCIES[baseCur]?.symbol ?? '$'} onChange={setAmount} />
+          <AmountField value={amount} currencySymbol={CURRENCIES[baseCur]?.symbol ?? '$'} error={errors.amount}
+            onChange={v => { clearErr('amount'); setAmount(v); }} />
         </div>
 
         <div className="mt-4">
           <div className="ui-label mb-1.5">Description</div>
-          <input className="input w-full" value={name} onChange={e => setName(e.target.value)}
-            placeholder="e.g. Rent · Salary · SIP" aria-label="Description" />
+          <input className="input w-full" value={name} onChange={e => { clearErr('name'); setName(e.target.value); }}
+            placeholder="e.g. Rent · Salary · Savings" aria-label="Description" aria-invalid={errors.name ? true : undefined} />
+          {errors.name && <p role="alert" className="text-meta mt-2 text-terra">{errors.name}</p>}
         </div>
 
-        {type !== 'investment' && (
+        {(type === 'expense' || type === 'income') && (
           <div className="mt-4">
-            <CategoryPicker type={type} value={category} onChange={setCategory} exclude={['loan_emi']} />
+            <CategoryPicker type={type} value={category} onChange={c => { clearErr('category'); setCategory(c); }} exclude={['loan_emi']}
+              error={errors.category} />
           </div>
         )}
 
@@ -570,27 +597,36 @@ export default function Recurring() {
             schedules inherited an account from their source transaction, which
             is why only form-created ones were affected. */}
         <div className="mt-4">
-          <Field label={type === 'income' ? 'Deposit to' : type === 'investment' ? 'Invest from' : 'Pay from'}>
-          <Select value={accountId} onChange={event => setAccountId(event.target.value)} required>
+          <Field label={type === 'income' ? 'Deposit to' : type === 'investment' ? 'Invest from' : type === 'transfer' ? 'From' : 'Pay from'} error={errors.account}>
+          <Select value={accountId} onChange={event => { clearErr('account'); setAccountId(event.target.value); }} required>
             <option value="">Choose account</option>
             {accounts.filter(a => a.isArchived !== true).map(a => (
               <option key={a.id} value={a.id}>{a.name}</option>
             ))}
           </Select>
           </Field>
-          {!accountId && (
-            <div className="mt-1.5 text-[12px] text-terra">
-              Pick an account — without one this schedule&apos;s transactions cannot sync.
-            </div>
-          )}
         </div>
+
+        {/* v10.148.0 (M4) — a transfer's destination: another of the household's accounts. */}
+        {type === 'transfer' && (
+          <div className="mt-4">
+            <Field label="To" error={errors.to}>
+            <Select value={toAccountId} onChange={event => { clearErr('to'); setToAccountId(event.target.value); }} required>
+              <option value="">Choose account</option>
+              {accounts.filter(a => a.isArchived !== true && a.id !== accountId && (a.kind === 'bank' || a.kind === 'cash' || a.kind === 'credit_card')).map(a => (
+                <option key={a.id} value={a.id}>{a.name}</option>
+              ))}
+            </Select>
+            </Field>
+          </div>
+        )}
 
         {/* An investment is spend-neutral: it moves money BETWEEN two accounts,
             so it needs a destination as well as a source. */}
         {type === 'investment' && (
           <div className="mt-4">
-            <Field label="Invest into" hint={investmentAssets.length === 0 ? 'Add an investment in Net Worth first.' : undefined}>
-            <Select value={toAccountId} onChange={event => setToAccountId(event.target.value)} required disabled={investmentAssets.length === 0}>
+            <Field label="Invest into" error={errors.to} hint={investmentAssets.length === 0 ? 'Add an investment in Net Worth first.' : undefined}>
+            <Select value={toAccountId} onChange={event => { clearErr('to'); setToAccountId(event.target.value); }} required disabled={investmentAssets.length === 0}>
               <option value="">Choose investment</option>
               {investmentAssets.map(a => (
                 <option key={a.id} value={a.id}>{a.name}</option>
@@ -643,16 +679,16 @@ export default function Recurring() {
             <div className="ui-label mb-1.5">Repeat on</div>
             <div className="flex gap-1.5 mb-2">
               <Chip on={monthlyMode === 'dom'} onClick={() => setMonthlyMode('dom')}>Day of month</Chip>
-              <Chip on={monthlyMode === 'nth'} onClick={() => setMonthlyMode('nth')}>Nth weekday</Chip>
+              <Chip on={monthlyMode === 'nth'} onClick={() => setMonthlyMode('nth')}>Same weekday (e.g. 2nd Tuesday)</Chip>
             </div>
             {monthlyMode === 'dom' ? (
               <div className="flex items-center gap-2">
-                <span className="text-[0.84rem] text-ink-mid">Day</span>
+                <span className="text-body text-ink-mid">Day</span>
                 <input type="number" min={1} max={31} value={domText}
                   onChange={e => setDomText(e.target.value)}
                   onBlur={() => setDomText(String(clampDom(parseInt(domText, 10))))}
                   className="input h-[44px] py-0 px-2.5 w-20" aria-label="Day of month" />
-                <span className="text-[0.84rem] text-ink-mid">of each month</span>
+                <span className="text-body text-ink-mid">of each month</span>
               </div>
             ) : (
               <div className="space-y-1.5">
@@ -682,7 +718,7 @@ export default function Recurring() {
               ))}
             </div>
             <div className="flex items-center gap-2">
-              <span className="text-[0.84rem] text-ink-mid">Day</span>
+              <span className="text-body text-ink-mid">Day</span>
               <input type="number" min={1} max={MONTH_MAX_DAY[annualMonth - 1]} value={annualDay}
                 onChange={e => setAnnualDay(annualDayFor(annualMonth, parseInt(e.target.value) || 1))}
                 className="input h-[44px] py-0 px-2.5 w-20" aria-label="Day of month" />
@@ -701,7 +737,7 @@ export default function Recurring() {
               </Select>
             </Field>
             {freq !== 'yearly' && shortMonthPolicy === 'next_month_first' && (
-              <div className="mt-1.5 text-[12px] text-terra">
+              <div className="mt-1.5 text-meta text-honey">
                 Some months will have two: the {dayOfMonth}th of a shorter month moves to the 1st of the next, which still has its own {dayOfMonth}th.
               </div>
             )}
@@ -713,20 +749,20 @@ export default function Recurring() {
           <div className="ui-label mb-1.5">Ends</div>
           <div className="flex gap-1.5 flex-wrap items-center">
             <Chip on={endsKind === 'never'} onClick={() => setEndsKind('never')}>Never</Chip>
-            <Chip on={endsKind === 'count'} onClick={() => setEndsKind('count')}>After N times</Chip>
+            <Chip on={endsKind === 'count'} onClick={() => setEndsKind('count')}>After a number of payments</Chip>
             <Chip on={endsKind === 'until'} onClick={() => setEndsKind('until')}>On a date</Chip>
             {endsKind === 'count' && (
               <input type="number" min={1} value={endsCount} onChange={e => setEndsCount(e.target.value)}
-                placeholder="12" aria-label="Number of occurrences"
+                aria-label="Number of payments"
                 className="input h-[44px] py-0 px-2.5 w-20" />
             )}
             {endsKind === 'until' && (
-              <input type="date" min={today()} value={endsUntil} onChange={e => setEndsUntil(e.target.value)}
-                aria-label="Last date" className="input h-[44px] py-0 px-2.5" />
+              <DateField label="Last date" min={today()} value={endsUntil} error={errors.until}
+                onChange={v => { clearErr('until'); setEndsUntil(v); }} />
             )}
           </div>
           {endsKind === 'count' && editing && (
-            <div className="mt-1.5 text-[12px] text-ink-dim">Counted from the next one.</div>
+            <div className="mt-1.5 text-meta text-ink-dim">Counted from the next one.</div>
           )}
         </div>
         </FormSection>
@@ -738,7 +774,7 @@ export default function Recurring() {
           onChange={v => setAutoConfirm(v === 'auto')}
           options={[{ value: 'auto', label: 'Post automatically', testId: 'schedule-post-auto' },
             { value: 'ask', label: 'Ask me first', testId: 'schedule-ask-first' }]} />
-        <p className="text-[12px] text-ink-dim leading-snug mt-1.5">
+        <p className="text-meta text-ink-dim leading-snug mt-1.5">
           {autoConfirm ? 'Vyact records it on its date.' : 'It waits in the bill calendar and the bell until you approve it.'}
         </p>
 
@@ -753,7 +789,7 @@ export default function Recurring() {
         </div>
 
         </FormSection>
-      </HalfSheet>
+      </FormPage>
     </div>
   );
 }

@@ -14,7 +14,7 @@
 import type {
   Account, AccountDependencies, Debt, PaymentMode, RecurringSchedule, Transaction,
 } from '../types';
-import { localDayUTC } from './format';
+import { fmt, fmtNet, localDayUTC } from './format';
 import { parseAmount } from './amountInput';
 
 /** A balance not checked against a statement for longer than this says so. */
@@ -59,6 +59,59 @@ export const PAYMENT_MODE_LABEL: Record<PaymentMode, string> = {
   standing_instruction: 'Standing instruction',
   cash: 'Cash',
 };
+
+// ── regional wording (v10.148.0, design audit H4) ────────────────────────────
+// The STORED modes stay the ten above (the database checks them). What a household sees follows its currency,
+// so a US or UK household is never offered UPI or "Net banking": the app is for households anywhere
+// (owner positioning rule), not India only.
+
+export type PaymentRegion = 'IN' | 'US' | 'GB' | 'EU' | 'OTHER';
+
+const EURO = new Set(['EUR']);
+export function paymentRegion(currency: string | null | undefined): PaymentRegion {
+  if (currency === 'INR') return 'IN';
+  if (currency === 'USD') return 'US';
+  if (currency === 'GBP') return 'GB';
+  if (currency && EURO.has(currency)) return 'EU';
+  return 'OTHER';
+}
+
+const MODES_BY_REGION: Record<PaymentRegion, Record<'bank' | 'credit_card' | 'cash', readonly PaymentMode[]>> = {
+  IN:    { bank: PAYMENT_MODES_BY_KIND.bank, credit_card: PAYMENT_MODES_BY_KIND.credit_card, cash: ['cash'] },
+  US:    { bank: ['debit_card', 'net_banking', 'auto_debit', 'cheque'], credit_card: ['swipe', 'online', 'standing_instruction'], cash: ['cash'] },
+  GB:    { bank: ['debit_card', 'net_banking', 'auto_debit', 'cheque'], credit_card: ['swipe', 'online', 'standing_instruction'], cash: ['cash'] },
+  EU:    { bank: ['debit_card', 'net_banking', 'auto_debit'], credit_card: ['swipe', 'online', 'standing_instruction'], cash: ['cash'] },
+  OTHER: { bank: ['debit_card', 'net_banking', 'auto_debit', 'cheque'], credit_card: ['swipe', 'online', 'standing_instruction'], cash: ['cash'] },
+};
+
+/** The modes offered for an account type in this household's region, in display order. */
+export function paymentModesFor(kind: 'bank' | 'credit_card' | 'cash', currency: string | null | undefined): readonly PaymentMode[] {
+  return MODES_BY_REGION[paymentRegion(currency)][kind];
+}
+
+const REGIONAL_LABEL: Partial<Record<PaymentMode, Partial<Record<PaymentRegion, string>>>> = {
+  net_banking:          { US: 'Bank transfer (ACH, Zelle)', GB: 'Bank transfer (Faster Payments)', EU: 'Bank transfer (SEPA)', OTHER: 'Bank transfer' },
+  cheque:               { US: 'Check' },
+  auto_debit:           { US: 'Autopay', GB: 'Direct Debit', EU: 'SEPA direct debit', OTHER: 'Direct debit' },
+  standing_instruction: { US: 'Card autopay', GB: 'Recurring card payment', EU: 'Recurring card payment', OTHER: 'Recurring card payment' },
+  swipe:                { US: 'Card (swipe / tap)', GB: 'Card (tap / chip)', EU: 'Card (tap / chip)', OTHER: 'Card (tap / swipe)' },
+};
+
+/** A mode's name in this household's words ("Check" and "Autopay" in the US, "Direct Debit" in the UK). */
+export function paymentModeLabel(mode: PaymentMode, currency: string | null | undefined): string {
+  return REGIONAL_LABEL[mode]?.[paymentRegion(currency)] ?? PAYMENT_MODE_LABEL[mode];
+}
+
+/** Example account names for the name field's placeholder, by region. */
+export function accountNameExample(kind: 'bank' | 'credit_card', currency: string | null | undefined): string {
+  const r = paymentRegion(currency);
+  if (kind === 'credit_card') {
+    return r === 'IN' ? 'e.g. HDFC Regalia ··42' : r === 'US' ? 'e.g. Chase Sapphire ··42'
+      : r === 'GB' ? 'e.g. Barclaycard ··42' : 'e.g. Visa ··42';
+  }
+  return r === 'IN' ? 'e.g. HDFC savings' : r === 'US' ? 'e.g. Chase checking'
+    : r === 'GB' ? 'e.g. Monzo current account' : r === 'EU' ? 'e.g. N26 current account' : 'e.g. Everyday account';
+}
 
 // ── credit cards ─────────────────────────────────────────────────────────────
 
@@ -188,25 +241,57 @@ export interface AccountsSummary {
   cardOutstanding: number;
   /** cashAvailable − cardOutstanding. */
   spendableNow: number;
+  /** The part of the two figures above that archived accounts hold (cash) or owe (cards); usually 0. */
+  archivedHeld: number;
+  archivedOwed: number;
 }
 
 /**
- * Spendable now = what the Bank group holds minus what the cards owe. Archived
- * accounts, and accounts that live in other modules, are left out. An overpaid
- * card owes nothing; its credit is not counted as cash.
+ * Spendable now = what the Bank group holds minus what the cards owe. Accounts that live in other modules (loans,
+ * investments) are left out. An overpaid card owes nothing; its credit is not counted as cash.
+ *
+ * v10.133.0 (Track Q5; audit FE-UIC-12, FE-MNY-12; owner 20 Oct 2026) — ONE "free to spend". Archived accounts count
+ * here as they do in Net Worth and in Pip (liquidAssets − cardDues): money in an archived account is still the
+ * household's, and an archived card still owes. They used to be left out of this figure only, so the three disagreed.
+ * Since this release an account that holds money or owes cannot be archived (accounts_guard_lifecycle,
+ * `account_has_balance`), so archivedHeld / archivedOwed are 0 except for accounts archived before it; the page says
+ * so when they are not. Q5-005 holds Accounts = Net Worth = Pip on one household.
  */
 export function accountsSummary(accounts: Account[], balanceOf: (a: Account) => number): AccountsSummary {
   let cash = 0;
   let owed = 0;
+  let archivedHeld = 0;
+  let archivedOwed = 0;
   for (const a of accounts) {
-    if (a.isArchived) continue;
     const group = accountGroup(a);
-    if (group === 'bank') cash += balanceOf(a);
-    else if (group === 'credit_card') owed += Math.max(0, -balanceOf(a));
+    if (group === 'bank') {
+      cash += balanceOf(a);
+      if (a.isArchived) archivedHeld += balanceOf(a);
+    } else if (group === 'credit_card') {
+      owed += Math.max(0, -balanceOf(a));
+      if (a.isArchived) archivedOwed += Math.max(0, -balanceOf(a));
+    }
   }
   cash = round2(cash);
   owed = round2(owed);
-  return { cashAvailable: cash, cardOutstanding: owed, spendableNow: round2(cash - owed) };
+  return { cashAvailable: cash, cardOutstanding: owed, spendableNow: round2(cash - owed),
+    archivedHeld: round2(archivedHeld), archivedOwed: round2(archivedOwed) };
+}
+
+/**
+ * v10.133.0 (Track Q5; audit FE-MNY-12, owner 20 Oct 2026) — why this account cannot be archived yet, or null. An
+ * archived account left "Spendable now" while Net Worth and Pip still counted its money, so archiving needs a zero
+ * balance: the money is moved out first (a transfer, or Move, then delete) or the balance is reconciled to zero. The
+ * database refuses it too (accounts_guard_lifecycle, `account_has_balance`); this says why before anything is written.
+ */
+export function archiveBlockedByBalance(account: Pick<Account, 'name' | 'kind'>, balance: number, currency: string): string | null {
+  // The kinds "Spendable now" reads; a loan's account is archived by the loan functions, Cash in Hand never.
+  if (account.kind !== 'bank' && account.kind !== 'credit_card') return null;
+  if (Math.abs(balance) < 0.005) return null;
+  const what = account.kind === 'credit_card' && balance < 0
+    ? `still owes ${fmt(-balance, currency)}`
+    : `still holds ${fmtNet(balance, currency)}`;
+  return `${account.name} ${what}. An account is archived at zero: move the money out with a transfer, or reconcile it to zero, first.`;
 }
 
 // ── delete guard ─────────────────────────────────────────────────────────────
@@ -243,7 +328,9 @@ export function localAccountDependencies(
   schedules: RecurringSchedule[],
   debts: readonly Debt[] = [],
 ): AccountDependencies {
-  const txns = transactions.filter(t => t.accountId === accountId || t.toAccountId === accountId);
+  // v10.134.0 (Q6): a split's repayment into the account (participants' paidInto) is in use too, as on the server.
+  const txns = transactions.filter(t => t.accountId === accountId || t.toAccountId === accountId
+    || (t.split?.participants ?? []).some(p => p.paidInto === accountId));
   const groups = new Map<string, { label: string; count: number; total: number }>();
   for (const t of txns) {
     const label = (t.description ?? '').trim() || t.category || t.type;

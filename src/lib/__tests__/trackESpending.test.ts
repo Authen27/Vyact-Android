@@ -57,14 +57,14 @@ describe('Track E · E2: WhatsApp reads the app\'s spending', () => {
     expect(large.map(s => s.dedupeKey)).toEqual(['txn:food']);
     // The evening digest: today's spending rows only (the private one makes the day "logged", not counted).
     const digest = dailyDigest({ household: HH, today: '2026-10-14', txns: rows, members: MEMBERS, names: {}, memberCount: 2 });
-    expect(digest[0].values.slice(1, 3)).toEqual(['18,000', '1']);
+    expect(digest[0].values.slice(1, 3)).toEqual(['₹18,000', '1']);
     // The weekly summary counts the same entries.
     expect(weeklySummary({ household: HH, today: '2026-10-14', txns: rows, member: MEMBERS[0], weekKey: 'w' })?.values.slice(1))
       .toEqual(['1', 'Food & Dining']);
     // Month close: September's total is the app's September spending.
     const close = monthClose({ household: HH, today: '2026-10-01', txns: rows, members: MEMBERS });
     const sept = spendByCategoryInRange(txnsFromRows(rows), '2026-09-01', '2026-09-30', 'INR', {});
-    expect(close[0].values[2]).toBe('4,000');
+    expect(close[0].values[2]).toBe('₹4,000');
     expect(sept).toEqual({ groceries: 4000 });
   });
 
@@ -165,7 +165,7 @@ describe('Track E · E3: a loan payment counts in full as Loan / EMI spending', 
     const intent = (entities: Record<string, unknown>): IntentResult => ({ id: 'interpret.lookup', bucket: 'interpret', confidence: 0.9, entities: { text: 'q', ...entities } });
     const sept = resolveIntent(intent({ period: 'last month' }), ctx).facts as { total_spent: string; categories_in_period: Record<string, string>[] };
     expect(sept.total_spent).toBe('₹70,000');
-    expect(sept.categories_in_period[0]).toEqual(expect.objectContaining({ category: 'Loan / EMI payment', spent: '₹65,000', entries: '2' }));
+    expect(sept.categories_in_period[0]).toEqual(expect.objectContaining({ category: 'Loan payment', spent: '₹65,000', entries: '2' }));
   });
 
   it('TE3-006 · WhatsApp says the same: one large-spend alert per payment at its full amount (E-10); the digest counts it once', () => {
@@ -175,9 +175,9 @@ describe('Track E · E3: a loan payment counts in full as Loan / EMI spending', 
       extras: { emi_split: t.emiSplit, linkedTxnId: t.linkedTxnId } as never,
     }));
     const large = largeSpendAlerts({ household: HH, members: MEMBERS, thresholds: {}, accountNames: { bank: 'HDFC' }, txns: rows });
-    expect(large).toEqual([{ template: 'large_transaction_alert', householdId: 'h', toProfileId: 'bob', values: ['15,000', 'HDFC'], dedupeKey: 'txn:op3' }]);
+    expect(large).toEqual([{ template: 'large_transaction_alert', householdId: 'h', currency: 'INR', toProfileId: 'bob', values: ['₹15,000', 'HDFC'], dedupeKey: 'txn:op3' }]);
     const digest = dailyDigest({ household: HH, today: '2026-10-05', txns: rows, members: MEMBERS, names: {}, memberCount: 2 });
-    expect(digest[0].values.slice(1, 3)).toEqual(['15,000', '1']);
+    expect(digest[0].values.slice(1, 3)).toEqual(['₹15,000', '1']);
   });
 
   it('TE3-007 · Transactions: "Expense" and "Loan / EMI" list the principal row, and the list total matches', () => {
@@ -189,6 +189,8 @@ describe('Track E · E3: a loan payment counts in full as Loan / EMI spending', 
     expect(shown.map(t => t.id)).toEqual(['op3-i', 'op3-p']);
     expect(listNet(shown, 'INR')).toBe(-15_000);
     const row = readFileSync(resolve(__dirname, '../../components/transactions/TxnRow.tsx'), 'utf8');
-    expect(row).toMatch(/loanSpend \? 'Loan principal · counted in Loan \/ EMI spending'/);
+    // v10.148.0 (Part B) — the row says "Loan principal"; "Counted in Loan / EMI spending" is its tooltip, so the
+    // meta line no longer truncates on a phone.
+    expect(row).toMatch(/loanSpend \? <span title="Counted in Loan payment spending">Loan principal<\/span>/);
   });
 });

@@ -59,15 +59,15 @@ export default function TrackPicker({ onPick, onCancel }: Props) {
             type="button"
             onClick={() => onPick(t.type)}
             data-testid={`track-pick-${t.type}`}
-            className={`group relative text-left p-4 rounded-lg border border-line bg-bg2 hover:bg-bg3 ${cls.hoverBorder} transition-colors`}
+            className={`group relative text-left p-4 rounded-r3 border border-line bg-bg2 hover:bg-bg3 ${cls.hoverBorder} transition-colors`}
           >
             <div className="flex items-start gap-3">
               <Icon className={`w-6 h-6 ${cls.icon} flex-shrink-0`} />
               <div className="min-w-0">
                 <div className="font-medium text-ink leading-tight">{t.label}</div>
-                <div className="text-[0.78rem] text-ink-dim mt-0.5 leading-snug">{t.hint}</div>
+                <div className="text-small text-ink-dim mt-0.5 leading-snug">{t.hint}</div>
               </div>
-              <span className="ml-auto font-mono text-[0.6rem] tracking-wider text-ink-dim opacity-60 group-hover:opacity-100">
+              <span className="ml-auto font-mono text-caption tracking-wider text-ink-dim opacity-60 group-hover:opacity-100">
                 {i + 1}
               </span>
             </div>
@@ -78,7 +78,7 @@ export default function TrackPicker({ onPick, onCancel }: Props) {
         <button
           type="button"
           onClick={onCancel}
-          className="font-mono text-[0.62rem] tracking-wider uppercase text-ink-dim hover:underline"
+          className="font-mono text-caption tracking-wider uppercase text-ink-dim hover:underline"
         >
           Cancel
         </button>

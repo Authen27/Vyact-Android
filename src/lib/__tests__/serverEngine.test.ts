@@ -66,7 +66,8 @@ describe('Ask Vyact on the server (W4)', () => {
     expect(ctx.rates).toEqual(DEFAULT_RATES);                                  // no saved rates → the defaults
     expect(contextFromRows(rows({ rates: [{ currency_code: 'USD', rate_to_usd: 1 }, { currency_code: 'INR', rate_to_usd: '84' }] })).rates)
       .toEqual({ USD: 1, INR: 84 });
-    expect(ctx.accounts).toEqual([{ id: ACC, name: 'HDFC', kind: 'bank' }]);
+    // v10.141.0 — with archived and default, so Pip can propose an account change (in the app only).
+    expect(ctx.accounts).toEqual([{ id: ACC, name: 'HDFC', kind: 'bank', isArchived: false, isDefault: true }]);
   });
 
   it('CON-UNIT-W4-002 · the generated bundle gives the SAME turn as the source', async () => {

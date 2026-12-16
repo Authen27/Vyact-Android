@@ -3,9 +3,10 @@ import {
   totalAssets, totalLiabilities, totalMonthlyDebtPayment,
 } from './calculations';
 import { computeNetWorth } from './netWorth';
+import { monthOutlook } from './budgetProgress';
 import { compareTxnRecency } from './format';
 import type {
-  Transaction, Budget, BudgetAllocation, Goal, Debt, Asset, Account, Profile, ExchangeRates,
+  Transaction, Budget, BudgetAllocation, Goal, Debt, Asset, Account, Profile, ExchangeRates, RecurringSchedule,
 } from '../types';
 
 // Subset of the Zustand store the selectors actually read. Kept local so
@@ -20,6 +21,7 @@ interface StoreSlice {
   accounts: Account[];
   profile: Profile;
   rates: ExchangeRates;
+  recurringSchedules: RecurringSchedule[];
 }
 
 // Simple memoize-one implementation that compares args by reference.
@@ -53,17 +55,32 @@ const memoPulse = memoizeOne((transactions: Transaction[], budgets: Budget[], go
 );
 export const selectPulse = (s: StoreSlice) => memoPulse(s.transactions, s.budgets, s.goals, s.debts, s.profile.baseCurrency, s.rates, s.budgetAllocations);
 
+// v10.148.0 (design audit H1) — this month's spending projected to month-end: spent so far, bills still
+// due, and everyday spending at its daily rate. The ONE projection (lib/budgetProgress monthOutlook) the
+// Dashboard tiles, the insight chips and the budget verdict share, so no screen calls a part-month total
+// "monthly".
+const memoMonthProjection = memoizeOne((
+  transactions: Transaction[], schedules: RecurringSchedule[], debts: Debt[], base: string, rates: ExchangeRates,
+) => monthOutlook({ transactions, schedules, debts, baseCurrency: base, rates }));
+export const selectMonthProjection = (s: StoreSlice) =>
+  memoMonthProjection(s.transactions, s.recurringSchedules, s.debts, s.profile.baseCurrency, s.rates);
+
 // W8a (audit FE-MNY-06): the chips read the same projection and budget lines as the screens.
 const memoInsights = memoizeOne((
   transactions: Transaction[], budgets: Budget[], goals: Goal[], debts: Debt[], assets: Asset[],
   accounts: Account[], allocations: BudgetAllocation[], base: string, rates: ExchangeRates,
+  schedules: RecurringSchedule[],
 ) => {
   const anyPosition = assets.length > 0 || debts.length > 0 || accounts.some(a => !a.isArchived);
   const netWorth = anyPosition ? computeNetWorth({ assets, accounts, debts, transactions }, base, rates).netWorth : null;
-  return getInsights(transactions, budgets, goals, debts, assets, base, rates, { allocations, netWorth });
+  const outlook = memoMonthProjection(transactions, schedules, debts, base, rates);
+  return getInsights(transactions, budgets, goals, debts, assets, base, rates, {
+    allocations, netWorth, spentSoFar: outlook.spent, projectedSpend: outlook.projected,
+  });
 });
 export const selectInsights = (s: StoreSlice) => memoInsights(
   s.transactions, s.budgets, s.goals, s.debts, s.assets, s.accounts, s.budgetAllocations, s.profile.baseCurrency, s.rates,
+  s.recurringSchedules,
 );
 
 const memoSpend = memoizeOne((transactions: Transaction[], mk: string, base: string, rates: ExchangeRates) =>

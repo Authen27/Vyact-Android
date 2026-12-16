@@ -44,7 +44,7 @@ test.beforeEach(async ({ page }) => seedLocalHousehold(page, seed));
 
 test('RPTC-FC-001 - one date range drives every flow view and survives in the URL', async ({ page }, testInfo) => {
   await page.goto('/reports');
-  const window = page.getByText('Chart window:', { exact: false });
+  const window = page.getByTestId('chart-window');   // v10.148.0: "{range} · grouped by {period}"
   await expect(window).toContainText('1 Jun 2025 – 22 May 2026');
   const top = page.getByRole('region', { name: 'Top expense categories', exact: true });
   await expect(top).toContainText('Groceries');
@@ -57,7 +57,7 @@ test('RPTC-FC-001 - one date range drives every flow view and survives in the UR
 
   await page.goto('/reports?range=custom&start=2026-03-01&end=2026-03-31&group=week');
   await expect(window).toContainText('1 Mar 2026 – 31 Mar 2026');
-  await expect(window).toContainText('Grouped by week');
+  await expect(window).toContainText('grouped by week');
   await expect(page.getByLabel('Date range')).toHaveValue('custom');
   await expect(page.getByLabel('From', { exact: true })).toHaveValue('2026-03-01');
   await expect(page.getByLabel('To', { exact: true })).toHaveValue('2026-03-31');
@@ -94,7 +94,7 @@ test('RPTC-FC-003 - the essential-spend runway states its completed-month baseli
   await expect(runway).toContainText('3.8 months');
   // Track E (v10.98.0): the cover figure now says what it is ("liquid assets ($1,500) against …").
   await expect(runway).toContainText('liquid assets ($1,500) against $400 a month');
-  await runway.getByText('Calculation basis').click();
+  await runway.getByText('How this is worked out').click();   // v10.148.0 (Android audit #11)
   await expect(runway).toContainText('Based on 3 completed months with recorded spending: Feb–Apr 2026.');
   await expect(runway).toContainText('The current month is never included.');
   await expect(runway).toContainText('not advice or a financial-health score');

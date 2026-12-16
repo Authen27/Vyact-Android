@@ -18,9 +18,10 @@
 //     Pip. Bell and WhatsApp alerts and the Pulse score do not read it (owner, 14 Oct 2026).
 //
 // Pure: no store, no browser API (bundled into the server engine through aiSummary).
-import type { Budget, BudgetAllocation, ExchangeRates, Transaction } from '../types';
+import type { Budget, BudgetAllocation, Debt, ExchangeRates, RecurringSchedule, Transaction } from '../types';
 import { getCat } from '../constants';
-import { spendByCategoryInRange } from './calculations';
+import { effectiveAmount, reportableTxns, spendByCategoryInRange } from './calculations';
+import { advanceSchedule } from './recurring';
 import { budgetCategoryOf } from './budgetIntel';
 import { convert, today } from './format';
 import { budgetPeriodWindow, sortByUtilisation } from './budgetOrdering';
@@ -181,4 +182,114 @@ export function budgetPace(month: BudgetProgress | undefined, now: string = toda
   const expected = month.limit * (d / new Date(y, m, 0).getDate());
   const diff = expected - month.spent;
   return { under: diff >= 0, amount: round2(Math.abs(diff)) };
+}
+
+// ── v10.147.0 — the month outlook: ONE projection and verdict for every surface ─────────────────
+//
+// The UX audit (8 Dec 2026) found three projections of the same month: the Dashboard pro-rated the budget by
+// day, Budgets and Insights ran spend-so-far ÷ days × days-in-month, and the Budgets badge read "percent
+// used". Each stretched a bill paid on the 1st (rent, a mortgage) across the whole month, so early in the
+// month a household that was fine was told it was "running hot". This is the one projection now:
+//   • spending that comes from a bill — a schedule's entry, a loan instalment, or an entry matching an
+//     active schedule's category and amount — is counted ONCE, never extrapolated;
+//   • bills still due before month-end (active expense schedules, loan instalments) are added at their amount
+//     (a loan instalment at its last recorded interest: budgets count the interest; the principal is a transfer);
+//   • everything else is projected at its daily rate for the days left.
+// The verdict compares that with the month budget's total: under, close (within 10%), or over.
+
+export type OutlookVerdict = 'under' | 'close' | 'over';
+
+export interface MonthOutlook {
+  /** All spending so far this month (the budget's basis). */
+  spent: number;
+  /** Bills already paid this month, counted once. */
+  billsPaid: number;
+  /** Bills still due before month-end. */
+  billsDue: number;
+  /** Everyday spending per elapsed day. */
+  dailyEveryday: number;
+  /** Projected month-end spending. */
+  projected: number;
+  daysLeft: number;
+  /** The month budget's total, or null when there is none (then there is no verdict). */
+  limit: number | null;
+  verdict: OutlookVerdict | null;
+  /** |limit − projected|, when there is a limit. */
+  gap: number;
+}
+
+export interface MonthOutlookInput {
+  transactions: Transaction[];
+  schedules?: RecurringSchedule[];
+  debts?: Debt[];
+  limit?: number | null;
+  baseCurrency: string;
+  rates: ExchangeRates;
+  now?: string;
+}
+
+const isLoanExpense = (t: Transaction) =>
+  t.category === 'loan_emi' || !!t.linkedDebtId || !!t.emiSplit;
+
+/** True when an entry is a bill: made by a schedule, a loan instalment, or matching an active schedule. */
+function isBill(t: Transaction, schedules: RecurringSchedule[]): boolean {
+  if (t.recurringScheduleId || t.recurring || isLoanExpense(t)) return true;
+  return schedules.some(s => s.active && s.transactionTemplate?.type === 'expense'
+    && s.transactionTemplate.category === t.category
+    && Math.abs((s.transactionTemplate.amount ?? 0) - t.amount) <= Math.max(1, t.amount * 0.01));
+}
+
+export function monthOutlook(input: MonthOutlookInput): MonthOutlook {
+  const now = input.now ?? today();
+  const { baseCurrency, rates } = input;
+  const schedules = (input.schedules ?? []).filter(s => s.active);
+  const [y, m, d] = now.split('-').map(Number);
+  const daysInMonth = new Date(y, m, 0).getDate();
+  const start = `${now.slice(0, 7)}-01`;
+  const end = `${now.slice(0, 7)}-${String(daysInMonth).padStart(2, '0')}`;
+  const daysLeft = daysInMonth - d;
+
+  let spent = 0, billsPaid = 0;
+  for (const t of reportableTxns(input.transactions)) {
+    if (t.type !== 'expense' || t.date < start || t.date > now) continue;
+    const amt = effectiveAmount(t, baseCurrency, rates);
+    spent += amt;
+    if (isBill(t, schedules)) billsPaid += amt;
+  }
+
+  // Bills still due after today and on or before month-end.
+  let billsDue = 0;
+  for (const s of schedules) {
+    const tpl = s.transactionTemplate;
+    if (!tpl || tpl.type !== 'expense' || !(tpl.amount > 0)) continue;
+    let cur: RecurringSchedule = s;
+    for (let i = 0; i < 40 && cur.nextDueDate && cur.nextDueDate <= end; i++) {
+      if (cur.nextDueDate > now) billsDue += convert(tpl.amount, tpl.currency || baseCurrency, baseCurrency, rates);
+      const next = advanceSchedule(cur);
+      if (!next.nextDueDate || next.nextDueDate <= cur.nextDueDate) break;
+      cur = next;
+    }
+  }
+  for (const debt of input.debts ?? []) {
+    if ((debt.direction ?? 'owed_by_me') !== 'owed_by_me' || debt.paidOffAt || !debt.dueDate) continue;
+    if (debt.dueDate <= now || debt.dueDate > end) continue;
+    const last = reportableTxns(input.transactions)
+      .filter(t => t.type === 'expense' && isLoanExpense(t) && (t.linkedDebtId === debt.id || t.emiSplit?.debt_id === debt.id))
+      .sort((a, b) => (a.date < b.date ? 1 : -1))[0];
+    if (last) billsDue += effectiveAmount(last, baseCurrency, rates);
+  }
+
+  const everyday = Math.max(0, spent - billsPaid);
+  const dailyEveryday = d > 0 ? everyday / d : 0;
+  const projected = round2(spent + billsDue + dailyEveryday * daysLeft);
+  const limit = input.limit != null && input.limit > 0 ? input.limit : null;
+  const verdict: OutlookVerdict | null = limit == null ? null
+    : (spent > limit || projected > limit) ? 'over'
+    : projected > limit * 0.9 ? 'close'
+    : 'under';
+  return {
+    spent: round2(spent), billsPaid: round2(billsPaid), billsDue: round2(billsDue),
+    dailyEveryday: round2(dailyEveryday), projected, daysLeft, limit, verdict,
+    gap: limit == null ? 0 : round2(Math.abs(limit - projected)),
+  };
 }

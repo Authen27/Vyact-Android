@@ -80,7 +80,7 @@ export default defineConfig({
         id: '/',
         name: 'Vyact — Family budget app',
         short_name: 'Vyact',
-        description: 'Household finance, planned together. Track spend, budgets, debts, goals, and net worth across the family.',
+        description: 'The family budget app your whole household shares: budgets, bills, splits, debt payoff and net worth in one place.',
         start_url: '/',
         scope: '/',
         display: 'standalone',
@@ -104,8 +104,12 @@ export default defineConfig({
           { src: '/icons/maskable-192.png', sizes: '192x192', type: 'image/png', purpose: 'maskable' },
           { src: '/icons/maskable-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
         ],
+        // v10.149.0 (interaction audit #6) — capture without opening the app first: share a receipt text or a bank
+        // message to Vyact from any app (Android, installed PWA) and it lands in Pip's box, ready to confirm.
+        share_target: { action: '/chat', method: 'GET', params: { title: 'title', text: 'text', url: 'url' } },
         shortcuts: [
           { name: 'Add transaction', short_name: 'Add', url: '/transactions?add=1',     description: 'Quick add a new transaction' },
+          { name: 'Ask Pip',         short_name: 'Ask Pip', url: '/chat',               description: 'Log or ask in your own words' },
           { name: 'Dashboard',       short_name: 'Home', url: '/',                       description: 'Open the dashboard' },
           { name: 'Reports',         short_name: 'Reports', url: '/reports',             description: 'Open reports' },
         ],
@@ -206,7 +210,10 @@ export default defineConfig({
           groups: [
             { name: 'supabase', test: /node_modules[\\/]@supabase[\\/]/ },
             { name: 'motion', test: /node_modules[\\/](framer-motion|motion-dom|motion-utils)[\\/]/ },
-            { name: 'vendor-core', test: /node_modules[\\/](react-router|react-router-dom|@remix-run|zustand|dinero\.js|@dinero\.js)[\\/]/ },
+            // v10.145.1: React Router 7 imports react-dom, so React gets its own eager chunk; while it stayed in
+            // the entry, vendor-core and the entry imported each other and the group was folded into the entry.
+            { name: 'react', test: /node_modules[\\/](react|react-dom|scheduler)[\\/]/ },
+            { name: 'vendor-core', test: /node_modules[\\/](react-router|react-router-dom|@remix-run|cookie|set-cookie-parser|zustand|dinero\.js|@dinero\.js)[\\/]/ },
           ],
         },
       },

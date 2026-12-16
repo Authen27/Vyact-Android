@@ -145,7 +145,7 @@ export default function ResetPassword() {
   const ErrorBanner = ({ msg }: { msg: string }) => (
     <div
       role="alert"
-      className="flex items-start gap-2 rounded-md border border-terra/30 bg-terra/10 px-3 py-2.5 mb-3 text-[0.84rem] text-terra"
+      className="flex items-start gap-2 rounded-r2 border border-terra/30 bg-terra/10 px-3 py-2.5 mb-3 text-body text-terra"
     >
       <AlertCircle size={16} className="mt-0.5 shrink-0" />
       <span className="leading-snug">{msg}</span>
@@ -159,7 +159,7 @@ export default function ResetPassword() {
         tone === 'sage' ? 'bg-sage/15 text-sage' : 'bg-coral/15 text-coral',
       ].join(' ')}
     >
-      <Icon size={26} />
+      <Icon size={22} />
     </div>
   );
 
@@ -168,11 +168,11 @@ export default function ResetPassword() {
     return (
       <AuthShell title="Reset your password">
         <HeroIcon icon={Lock} />
-        <p className="text-ink-mid text-sm text-center mb-4">
+        <p className="text-ink-mid text-body text-center mb-4">
           Password reset needs cloud mode. You can still sign in below.
         </p>
         <GoogleButton />
-        <div className="mt-5 pt-4 border-t border-line text-center text-sm text-ink-mid">
+        <div className="mt-5 pt-4 border-t border-line text-center text-body text-ink-mid">
           <Link to="/auth/sign-in" className="text-coral font-medium hover:underline inline-flex items-center gap-1">
             <ArrowLeft size={14} /> Back to sign in
           </Link>
@@ -189,18 +189,18 @@ export default function ResetPassword() {
         <HeroIcon icon={Mail} />
         <p className="text-ink-mid mb-2">We sent a password reset link to</p>
         <p className="text-ink font-medium mb-4 break-all">{email || 'your email'}</p>
-        <p className="text-ink-dim text-[0.78rem] mb-5">
+        <p className="text-ink-dim text-small mb-5">
           The link is valid for 1 hour. Check your spam folder if it doesn't appear in a minute.
         </p>
         <div className="flex flex-col gap-2">
           <button
             type="button"
             onClick={() => { setStep('request'); setError(''); }}
-            className="text-coral hover:underline text-sm font-medium"
+            className="text-coral hover:underline text-body font-medium"
           >
             Use a different email
           </button>
-          <Link to="/auth/sign-in" className="text-ink-mid hover:text-ink text-sm inline-flex items-center justify-center gap-1">
+          <Link to="/auth/sign-in" className="text-ink-mid hover:text-ink text-body inline-flex items-center justify-center gap-1">
             <ArrowLeft size={14} /> Back to sign in
           </Link>
         </div>
@@ -215,7 +215,7 @@ export default function ResetPassword() {
       <div className="text-center">
         <HeroIcon icon={CheckCircle} tone="sage" />
         <p className="text-ink-mid mb-1">You're all set.</p>
-        <p className="text-ink-dim text-[0.78rem]">Redirecting to your dashboard…</p>
+        <p className="text-ink-dim text-small">Redirecting to your dashboard…</p>
       </div>
     </AuthShell>
   );
@@ -226,7 +226,7 @@ export default function ResetPassword() {
     return (
       <AuthShell title="Set a new password">
         <StepDots />
-        <div className="flex items-center gap-2 text-[0.78rem] text-ink-mid mb-4 justify-center">
+        <div className="flex items-center gap-2 text-small text-ink-mid mb-4 justify-center">
           <ShieldCheck size={14} className="text-sage" />
           <span>Your recovery link is verified. Choose a new password.</span>
         </div>
@@ -265,7 +265,7 @@ export default function ResetPassword() {
                   />
                 ))}
               </div>
-              <div className="text-[12px] text-ink-dim">
+              <div className="text-meta text-ink-dim">
                 Strength: <span className="text-ink-mid">{strength.label}</span>
               </div>
             </div>
@@ -282,7 +282,7 @@ export default function ResetPassword() {
             />
           </Field>
           {mismatch && (
-            <div className="text-terra text-[0.78rem] -mt-2 mb-3">Passwords don't match.</div>
+            <div className="text-terra text-small -mt-2 mb-3">Passwords don't match.</div>
           )}
 
           {error && <ErrorBanner msg={error} />}
@@ -300,7 +300,7 @@ export default function ResetPassword() {
     <AuthShell title="Reset your password">
       <StepDots />
       <form onSubmit={requestReset}>
-        <p className="text-ink-mid text-sm mb-4 text-center">
+        <p className="text-ink-mid text-body mb-4 text-center">
           Enter your email and we'll send you a secure reset link.
         </p>
         <Field label="Email">
@@ -319,7 +319,7 @@ export default function ResetPassword() {
 
       <div className="my-4 flex items-center gap-3">
         <div className="flex-1 h-px bg-line" />
-        <span className="text-[12px] text-ink-dim">or</span>
+        <span className="text-meta text-ink-dim">or</span>
         <div className="flex-1 h-px bg-line" />
       </div>
 
@@ -333,16 +333,16 @@ export default function ResetPassword() {
           try { await signInMagicLink(email); setStep('sent'); }
           catch (e) { setError((e as Error).message); }
         }}
-        className="w-full text-center text-coral hover:underline text-sm font-medium mt-3"
+        className="w-full text-center text-coral hover:underline text-body font-medium mt-3"
       >
         Email me a one-time sign-in link instead
       </button>
 
-      <p className="text-ink-dim text-[0.78rem] text-center mt-3">
+      <p className="text-ink-dim text-small text-center mt-3">
         Reset emails not arriving? Use Google or the one-time link above to get back in.
       </p>
 
-      <div className="mt-5 pt-4 border-t border-line text-center text-sm text-ink-mid">
+      <div className="mt-5 pt-4 border-t border-line text-center text-body text-ink-mid">
         <Link to="/auth/sign-in" className="text-coral font-medium hover:underline inline-flex items-center gap-1">
           <ArrowLeft size={14} /> Back to sign in
         </Link>

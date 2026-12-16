@@ -22,7 +22,9 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import FormPage from '../ui/FormPage';
+import FormFooter from '../ui/FormFooter';
 import Button from '../ui/Button';
+import { focusFirstInvalid, type FieldErrors } from '../../lib/formErrors';
 import { Input, Select } from '../ui/Input';
 import SegmentedControl from '../ui/SegmentedControl';
 import DeleteAccountSheet from './DeleteAccountSheet';
@@ -32,8 +34,8 @@ import { uid, fmt, fmtNet } from '../../lib/format';
 import { CURRENCIES } from '../../constants';
 import { computeAccountBalance } from '../../lib/accountBalance';
 import {
-  PAYMENT_MODES_BY_KIND, PAYMENT_MODE_LABEL, cardFigures, openingBalanceForCard,
-  parseAmountInput,
+  cardFigures, openingBalanceForCard, parseAmountInput,
+  paymentModesFor, paymentModeLabel, accountNameExample,
 } from '../../lib/accountsView';
 import type { Account, AccountKind, PaymentMode } from '../../types';
 import { cardCycle, type CardCycle } from '../../lib/cardCycle';
@@ -62,15 +64,16 @@ const ordinal = (n: number) => {
   const v = n % 100;
   return `${n}${s[(v - 20) % 10] || s[v] || s[0]}`;
 };
-const modesFor = (kind: AccountKind): readonly PaymentMode[] =>
-  kind === 'credit_card' ? PAYMENT_MODES_BY_KIND.credit_card
-    : kind === 'cash' ? PAYMENT_MODES_BY_KIND.cash
-    : PAYMENT_MODES_BY_KIND.bank;
+// v10.148.0 (design audit H4) — the modes this household's region uses (no UPI or Cheque for a US household).
+const modesFor = (kind: AccountKind, currency: string): readonly PaymentMode[] =>
+  paymentModesFor(kind === 'credit_card' ? 'credit_card' : kind === 'cash' ? 'cash' : 'bank', currency);
 
-const blank = (): FormState => ({
-  kind: 'bank', name: '', balance: '', modes: ['upi'],
+const blank = (currency: string): FormState => ({
+  kind: 'bank', name: '', balance: '', modes: [modesFor('bank', currency)[0]],
   creditLimit: '', availableLimit: '', cycleDay: '', dueDay: '', isDefault: false,
 });
+
+type AccountField = 'name' | 'balance' | 'modes' | 'limit' | 'available' | 'cycle' | 'due';
 
 export default function AccountFormModal(props: Props) {
   const baseCurrency  = useStore(s => s.profile.baseCurrency);
@@ -88,8 +91,10 @@ export default function AccountFormModal(props: Props) {
   const initial = initialProp ? (accounts.find(a => a.id === initialProp.id) ?? initialProp) : null;
   const openReconcile = () => { if (initial) navigate(formPath.accountReconcile(initial.id)); };
 
-  const [form, setForm]         = useState<FormState>(blank());
+  const [form, setForm]         = useState<FormState>(() => blank(baseCurrency));
   const [saving, setSaving]     = useState(false);
+  // v10.148.0 (design audit H3) — shown under the fields after Save (was: Save disabled, no reason given).
+  const [errors, setErrors]     = useState<FieldErrors<AccountField>>({});
   const [deleting, setDeleting] = useState(false);
 
   const isEdit   = !!initial;
@@ -105,7 +110,7 @@ export default function AccountFormModal(props: Props) {
         kind: initialProp.kind,
         name: initialProp.name,
         balance: '',
-        modes: initialProp.paymentModes?.length ? [...initialProp.paymentModes] : [modesFor(initialProp.kind)[0]],
+        modes: initialProp.paymentModes?.length ? [...initialProp.paymentModes] : [modesFor(initialProp.kind, baseCurrency)[0]],
         creditLimit: initialProp.creditLimit != null ? String(initialProp.creditLimit) : '',
         availableLimit: '',
         cycleDay: initialProp.billingCycleDay != null ? String(initialProp.billingCycleDay) : '',
@@ -113,9 +118,9 @@ export default function AccountFormModal(props: Props) {
         isDefault: !!initialProp.isDefault,
       });
     } else {
-      setForm(blank());
+      setForm(blank(baseCurrency));
     }
-  }, [open, initialProp]);
+  }, [open, initialProp, baseCurrency]);
 
   const liveBalance = initial ? computeAccountBalance(initial, transactions, baseCurrency, rates) : 0;
   const limit     = parseAmountInput(form.creditLimit);
@@ -133,27 +138,46 @@ export default function AccountFormModal(props: Props) {
 
   function switchKind(kind: 'bank' | 'credit_card') {
     if (isEdit) return;
+    setErrors({});
     setForm(f => {
-      const allowed = modesFor(kind);
+      const allowed = modesFor(kind, baseCurrency);
       const kept = f.modes.filter(m => allowed.includes(m));
       return { ...f, kind, modes: kept.length ? kept : [allowed[0]] };
     });
   }
   function toggleMode(mode: PaymentMode) {
+    setErrors(e => ({ ...e, modes: undefined }));
     setForm(f => ({ ...f, modes: f.modes.includes(mode) ? f.modes.filter(m => m !== mode) : [...f.modes, mode] }));
   }
+  /** Set one field and drop its error. */
+  function setField<K extends keyof FormState>(key: K, value: FormState[K], err?: AccountField) {
+    if (err) setErrors(e => ({ ...e, [err]: undefined }));
+    setForm(f => ({ ...f, [key]: value }));
+  }
 
-  const nameOk  = form.name.trim().length > 0;
-  const modesOk = isCash || isSystem || form.modes.length > 0;
-  const moneyOk = isSystem || isCash
-    ? true
-    : isCard
-      ? !!limit && limit > 0 && (isEdit || (available !== null && available >= 0)) && !!cycleDay && !!dueDay
-      : isEdit || balance !== null;
-  const canSubmit = nameOk && modesOk && moneyOk && !saving;
+  // v10.148.0 (design audit H3) — Save is always enabled; what is missing is said under its field.
+  function validate(): FieldErrors<AccountField> {
+    const e: FieldErrors<AccountField> = {};
+    if (!form.name.trim()) e.name = isCard ? 'Give the card a name' : 'Give the account a name';
+    if (!isCash && !isSystem && form.modes.length === 0) e.modes = 'Choose at least one way you pay from it';
+    if (!isSystem && !isCash) {
+      if (isCard) {
+        if (!limit || limit <= 0) e.limit = 'Enter the card\'s total credit limit';
+        if (!isEdit && (available === null || available < 0)) e.available = 'Enter how much of the limit is free now';
+        if (!cycleDay) e.cycle = 'Choose the day the billing cycle starts';
+        if (!dueDay) e.due = 'Choose the payment due day';
+      } else if (!isEdit && balance === null) {
+        e.balance = 'Enter the balance today (0 is fine)';
+      }
+    }
+    return e;
+  }
 
   async function save() {
-    if (!canSubmit) return;
+    if (saving) return;
+    const e = validate();
+    setErrors(e);
+    if (Object.values(e).some(Boolean)) { focusFirstInvalid(); return; }
     setSaving(true);
     try {
       const payload: Partial<Account> = {
@@ -194,63 +218,62 @@ export default function AccountFormModal(props: Props) {
     }
   }
 
-  const title = isEdit ? initial!.name : isCard ? 'Credit card details' : 'What are you adding?';
+  // v10.148.0 (design audit M8/M5) — the title says what the page does; the type is chosen below it.
+  const title = isEdit ? initial!.name : 'Add account';
 
+  // v10.148.0 (design audit H2) — the shared footer; an edit keeps its account actions above it.
   const footer = (
-    <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+    <div className="flex flex-col gap-2">
       {isEdit && !isCash && !isSystem && (
         <div className="flex items-center gap-4 flex-wrap">
           <button type="button" onClick={() => setForm(f => ({ ...f, isDefault: !f.isDefault }))}
             aria-pressed={form.isDefault}
-            className="ui-action text-ink-mid hover:text-ink">
+            className="ui-action text-ink-mid hover:text-ink min-h-[44px]">
             {form.isDefault ? '★ Default account' : '☆ Make default account'}
           </button>
           <button type="button" onClick={archive}
-            className="ui-action text-ink-mid hover:text-ink">Archive</button>
-          <button type="button" onClick={() => setDeleting(true)}
-            className="ui-action hover:underline"
-            style={{ color: 'var(--crit-text)' }}>Delete permanently</button>
+            className="ui-action text-ink-mid hover:text-ink min-h-[44px]">Archive</button>
         </div>
       )}
-      <div className="flex gap-2 sm:ml-auto">
-        <Button variant="ghost" onClick={onClose}>Cancel</Button>
-        <Button full onClick={save} disabled={!canSubmit}>
-          {saving ? 'Saving…' : isEdit ? 'Save changes' : isCard ? 'Add card' : 'Add account'}
-        </Button>
-      </div>
+      <FormFooter
+        onCancel={onClose}
+        saving={saving}
+        primary={{ label: isEdit ? 'Save changes' : isCard ? 'Add card' : 'Add account', onClick: () => void save() }}
+        destructive={isEdit && !isCash && !isSystem ? { label: 'Delete permanently', onClick: () => setDeleting(true) } : undefined}
+      />
     </div>
   );
 
   const nameField = (
-    <Labelled label={isCard ? 'Card name' : 'Account name'} htmlFor="acct-name">
+    <Labelled label={isCard ? 'Card name' : 'Account name'} htmlFor="acct-name" error={errors.name}>
       <Input id="acct-name" autoFocus={!isEdit} value={form.name}
-        onChange={e => setForm(f => ({ ...f, name: e.target.value }))}
-        placeholder={isCash ? 'Cash in Hand' : isCard ? 'e.g. HDFC Regalia ··42' : 'e.g. HDFC savings'}
+        aria-invalid={errors.name ? true : undefined}
+        onChange={e => setField('name', e.target.value, 'name')}
+        placeholder={isCash ? 'Cash in Hand' : accountNameExample(isCard ? 'credit_card' : 'bank', baseCurrency)}
         required />
     </Labelled>
   );
 
   const modesField = !isCash && !isSystem && (
-    <Labelled label={isCard ? 'Payment modes used on this card' : 'Payment modes used on this account'}>
+    <Labelled label={isCard ? 'How you pay with this card' : 'How you pay from this account'} error={errors.modes}>
       <div className="flex flex-wrap gap-[7px]" role="group" aria-label="Payment modes">
-        {modesFor(form.kind).map(mode => {
+        {/* A legacy mode this region no longer offers stays visible while it is selected. */}
+        {[...modesFor(form.kind, baseCurrency), ...form.modes.filter(m => !modesFor(form.kind, baseCurrency).includes(m))].map(mode => {
           const on = form.modes.includes(mode);
           return (
             <button key={mode} type="button" aria-pressed={on} onClick={() => toggleMode(mode)}
-              className="min-h-[44px] px-3 rounded-md text-[14px] border border-line cursor-pointer transition-colors"
+              className="min-h-[44px] px-3 rounded-r2 text-body border border-line cursor-pointer transition-colors"
               style={on
                 ? { color: 'var(--accent-text)', background: 'color-mix(in srgb, var(--accent) 10%, var(--canvas))', fontWeight: 500 }
                 : { color: 'var(--ff-ink-2, inherit)', background: 'var(--canvas)' }}>
-              {PAYMENT_MODE_LABEL[mode]}
+              {paymentModeLabel(mode, baseCurrency)}
             </button>
           );
         })}
       </div>
-      <p className="text-[11.5px] text-ink-dim mt-2 leading-snug">
-        {form.modes.length === 0
-          ? <span style={{ color: 'var(--warn-text)' }}>Choose at least one.</span>
-          : 'These become the mode options when you log a spend against this account.'}
-      </p>
+      {!errors.modes && (
+        <p className="text-meta text-ink-dim mt-2 leading-snug">These are the choices you get when you log a spend from it.</p>
+      )}
     </Labelled>
   );
 
@@ -258,21 +281,24 @@ export default function AccountFormModal(props: Props) {
     <Labelled label="Balance">
       <div className="flex items-center gap-3 min-h-[54px] px-4 rounded-r2"
         style={{ background: 'var(--canvas)', boxShadow: 'var(--neu-sm)' }}>
-        <span className="num font-bold text-[20px] text-ink flex-1">{fmtNet(liveBalance, baseCurrency)}</span>
+        <span className="num font-bold text-title text-ink flex-1">{fmtNet(liveBalance, baseCurrency)}</span>
         <Button variant="ghost" onClick={openReconcile}>Reconcile</Button>
       </div>
-      <p className="text-[11.5px] text-ink-dim mt-2 leading-snug">Computed from the ledger. If it disagrees with your statement, reconcile it — it is never typed over.</p>
+      <p className="text-meta text-ink-dim mt-2 leading-snug">Worked out from your entries. If it doesn&apos;t match your statement, reconcile it.</p>
     </Labelled>
   ) : (
-    <Labelled label="Current balance" htmlFor="acct-balance">
+    <Labelled label="Balance today" htmlFor="acct-balance" error={errors.balance}>
       <div className="flex items-center gap-2 min-h-[54px] px-4 rounded-r2"
-        style={{ background: 'var(--well-bg)', boxShadow: 'var(--well-shadow)', border: '1px solid var(--well-border)' }}>
-        <span className="font-mono text-[16px] text-ink-dim" aria-hidden>{symbol}</span>
+        style={{ background: 'var(--well-bg)', boxShadow: 'var(--well-shadow)', border: `1px solid ${errors.balance ? 'hsl(var(--terra))' : 'var(--well-border)'}` }}>
+        <span className="font-mono text-lead text-ink-dim" aria-hidden>{symbol}</span>
         <input id="acct-balance" inputMode="decimal" value={form.balance}
-          onChange={e => setForm(f => ({ ...f, balance: e.target.value }))} placeholder="0"
-          className="num font-bold text-[22px] bg-transparent border-none outline-none text-ink w-full min-w-0" />
+          aria-invalid={errors.balance ? true : undefined}
+          onChange={e => setField('balance', e.target.value, 'balance')}
+          className="num font-bold text-headline bg-transparent border-none outline-none text-ink w-full min-w-0" />
       </div>
-      <p className="text-[11.5px] text-ink-dim mt-2 leading-snug">Just the starting point. From here the ledger keeps it current — you&apos;ll reconcile it, never type over it.</p>
+      {/* v10.148.0 (design audit M7) — plain words for what the app does with it (was "the ledger keeps it
+          current — you'll reconcile it, never type over it"). */}
+      {!errors.balance && <p className="text-meta text-ink-dim mt-2 leading-snug">We&apos;ll keep this balance up to date from your entries.</p>}
     </Labelled>
   ));
 
@@ -280,13 +306,13 @@ export default function AccountFormModal(props: Props) {
     <>
       <Labelled label="Limits">
         <div className="grid grid-cols-2 gap-[9px]">
-          <MoneyField id="card-limit" label="Total credit limit" symbol={symbol} value={form.creditLimit}
-            onChange={v => setForm(f => ({ ...f, creditLimit: v }))} />
+          <MoneyField id="card-limit" label="Total credit limit" symbol={symbol} value={form.creditLimit} error={errors.limit}
+            onChange={v => setField('creditLimit', v, 'limit')} />
           {isEdit ? (
             <Calc label="Available now · calculated" value={figures ? fmt(figures.available, baseCurrency) : '—'} />
           ) : (
-            <MoneyField id="card-available" label="Available limit now" symbol={symbol} value={form.availableLimit}
-              onChange={v => setForm(f => ({ ...f, availableLimit: v }))} />
+            <MoneyField id="card-available" label="Available limit now" symbol={symbol} value={form.availableLimit} error={errors.available}
+              onChange={v => setField('availableLimit', v, 'available')} />
           )}
           <div className="col-span-2">
             <Calc label="Outstanding · calculated"
@@ -298,10 +324,10 @@ export default function AccountFormModal(props: Props) {
       </Labelled>
       <Labelled label="Cycle">
         <div className="grid grid-cols-2 gap-[9px]">
-          <DayField id="card-cycle" label="Billing cycle starts" value={form.cycleDay}
-            onChange={v => setForm(f => ({ ...f, cycleDay: v }))} />
-          <DayField id="card-due" label="Payment due" value={form.dueDay} warn
-            onChange={v => setForm(f => ({ ...f, dueDay: v }))} />
+          <DayField id="card-cycle" label="Billing cycle starts" value={form.cycleDay} error={errors.cycle}
+            onChange={v => setField('cycleDay', v, 'cycle')} />
+          <DayField id="card-due" label="Payment due" value={form.dueDay} warn error={errors.due}
+            onChange={v => setField('dueDay', v, 'due')} />
           {cycle && (
             <div className="col-span-2">
               <CycleTimeline cycle={cycle} />
@@ -313,12 +339,12 @@ export default function AccountFormModal(props: Props) {
         <Labelled label="Balance">
           <div className="flex items-center gap-3 min-h-[54px] px-4 rounded-r2"
             style={{ background: 'var(--canvas)', boxShadow: 'var(--neu-sm)' }}>
-            <span className="num font-bold text-[20px] flex-1" style={{ color: liveBalance < 0 ? 'hsl(var(--honey))' : undefined }}>
+            <span className="num font-bold text-title flex-1" style={{ color: liveBalance < 0 ? 'var(--warn-text)' : undefined }}>
               {liveBalance < 0 ? `−${fmt(-liveBalance, baseCurrency)}` : fmt(liveBalance, baseCurrency)}
             </span>
             <Button variant="ghost" onClick={openReconcile}>Reconcile</Button>
           </div>
-          <p className="text-[11.5px] text-ink-dim mt-2 leading-snug">Reconcile against your statement outstanding. A disagreement posts a marked adjustment — never a spend.</p>
+          <p className="text-meta text-ink-dim mt-2 leading-snug">Reconcile against your statement outstanding. A disagreement posts a marked adjustment — never a spend.</p>
         </Labelled>
       ) : (
         <Advice>
@@ -333,17 +359,19 @@ export default function AccountFormModal(props: Props) {
     <>
       <FormPage open={open} title={title} onClose={onClose} footer={footer} className="ui-pilot" size={isEdit && !isCash && !isSystem ? 'lg' : 'md'} helpTopicId="accounts-cards">
         <div className="ui-form-stack">
-        <div className="ui-label">
-          {isEdit ? 'Edit account' : 'New account'}
-        </div>
-
         {!isCash && !isSystem && (
           <SegmentedControl label="Account type" value={form.kind === 'credit_card' ? 'credit_card' : 'bank'} onChange={switchKind}
-            options={[{ value: 'bank', label: 'Bank', disabled: isEdit && isCard },
-              { value: 'credit_card', label: 'Credit Card', disabled: isEdit && !isCard }]} />
+            options={[{ value: 'bank', label: 'Bank or wallet', disabled: isEdit && isCard },
+              { value: 'credit_card', label: 'Credit card', disabled: isEdit && !isCard }]} />
+        )}
+        {/* v10.148.0 (design audit M8) — cash is already set up; say where, rather than offer a second one. */}
+        {!isEdit && (
+          <p className="text-meta text-ink-mid -mt-1 leading-snug">
+            Cash in hand is already set up for your household — you&apos;ll find it on Accounts.
+          </p>
         )}
         {(isCash || isSystem) && (
-          <p className="text-[0.8rem] text-ink-dim mb-4">
+          <p className="text-small text-ink-dim mb-4">
             {isCash
               ? 'Cash in Hand is your household’s one cash account. You can rename it; it can’t be archived or deleted.'
               : `This ${initial?.kind} account is managed from ${initial?.kind === 'loan' ? 'Debts' : 'Net Worth'} — only its name can be changed here.`}
@@ -381,38 +409,46 @@ export default function AccountFormModal(props: Props) {
 const fmtDay = (iso: string) =>
   new Date(`${iso}T00:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' });
 
-function Labelled({ label, htmlFor, children }: { label: string; htmlFor?: string; children: React.ReactNode }) {
+function FieldError({ error }: { error?: string }) {
+  return error ? <p role="alert" className="text-meta mt-2 leading-relaxed text-terra">{error}</p> : null;
+}
+
+function Labelled({ label, htmlFor, children, error }: { label: string; htmlFor?: string; children: React.ReactNode; error?: string }) {
   return (
     <div>
       {htmlFor ? <label htmlFor={htmlFor} className="block ui-label mb-related">{label}</label>
         : <div className="ui-label mb-related">{label}</div>}
       {children}
+      <FieldError error={error} />
     </div>
   );
 }
 
-function MoneyField({ id, label, symbol, value, onChange }: {
-  id: string; label: string; symbol: string; value: string; onChange: (v: string) => void;
+function MoneyField({ id, label, symbol, value, onChange, error }: {
+  id: string; label: string; symbol: string; value: string; onChange: (v: string) => void; error?: string;
 }) {
   return (
     <div className="min-w-0">
       <label htmlFor={id} className="block ui-label mb-related">{label} ({symbol})</label>
-      <Input id={id} inputMode="decimal" value={value} onChange={e => onChange(e.target.value)} placeholder="0" className="num" />
+      <Input id={id} inputMode="decimal" value={value} onChange={e => onChange(e.target.value)} className="num"
+        aria-invalid={error ? true : undefined} />
+      <FieldError error={error} />
     </div>
   );
 }
 
-function DayField({ id, label, value, onChange, warn }: {
-  id: string; label: string; value: string; onChange: (v: string) => void; warn?: boolean;
+function DayField({ id, label, value, onChange, warn, error }: {
+  id: string; label: string; value: string; onChange: (v: string) => void; warn?: boolean; error?: string;
 }) {
   return (
     <div className="min-w-0">
       <label htmlFor={id} className="block ui-label mb-related">{label}</label>
-      <Select id={id} value={value} onChange={e => onChange(e.target.value)}
-        style={{ color: warn && value ? 'hsl(var(--honey))' : undefined }}>
+      <Select id={id} value={value} onChange={e => onChange(e.target.value)} aria-invalid={error ? true : undefined}
+        style={{ color: warn && value ? 'var(--warn-text)' : undefined }}>
         <option value="">Choose day…</option>
         {DAYS.map(d => <option key={d} value={d}>{ordinal(d)} monthly</option>)}
       </Select>
+      <FieldError error={error} />
     </div>
   );
 }
@@ -422,8 +458,8 @@ function Calc({ label, value, valueColor, aside }: { label: string; value: strin
     <div className="py-3 border-b border-line" aria-live="polite">
       <div className="ui-label mb-related">{label}</div>
       <div className="flex items-baseline gap-3">
-        <span className="num font-semibold text-[15px] text-ink" style={valueColor ? { color: valueColor } : undefined}>{value}</span>
-        {aside && <span className="text-[12px] text-ink-dim">{aside}</span>}
+        <span className="num font-semibold text-lead text-ink" style={valueColor ? { color: valueColor } : undefined}>{value}</span>
+        {aside && <span className="text-meta text-ink-dim">{aside}</span>}
       </div>
     </div>
   );
@@ -443,12 +479,12 @@ function CycleTimeline({ cycle }: { cycle: CardCycle }) {
         {points.map(p => (
           <li key={p.label} className="relative min-w-0 last:text-right [&:nth-child(3)]:text-center">
             <span aria-hidden className="relative inline-block w-[11px] h-[11px] rounded-full" style={{ background: p.dot }} />
-            <span className="block text-[11.5px] text-ink-dim mt-1">{p.label}</span>
-            <span className="block num text-[12.5px] text-ink">{p.value}</span>
+            <span className="block text-meta text-ink-dim mt-1">{p.label}</span>
+            <span className="block num text-small text-ink">{p.value}</span>
           </li>
         ))}
       </ol>
-      <p className="text-[12px] text-ink-mid leading-snug mt-2.5">
+      <p className="text-meta text-ink-mid leading-snug mt-2.5">
         Spends from {fmtDay(cycle.spendFrom)} to {fmtDay(cycle.spendTo)} go on the statement dated {fmtDay(cycle.statement)};
         pay it by {fmtDay(cycle.due)}.
       </p>
@@ -458,8 +494,8 @@ function CycleTimeline({ cycle }: { cycle: CardCycle }) {
 
 function Advice({ children }: { children: React.ReactNode }) {
   return (
-    <p className="rounded-r2 px-[13px] py-[11px] text-[12px] leading-relaxed text-ink-mid"
-      style={{ background: 'color-mix(in srgb, hsl(var(--denim)) 14%, transparent)' }}>
+    <p className="rounded-r2 px-[13px] py-[11px] text-meta leading-relaxed text-ink-mid"
+      style={{ background: 'color-mix(in srgb, hsl(var(--denim)) 10%, transparent)' }}>
       {children}
     </p>
   );

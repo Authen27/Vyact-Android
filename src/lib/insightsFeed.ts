@@ -5,7 +5,8 @@
 // from the EXISTING aggregation helpers (monthlyData / spendByCategory / Pulse).
 // This module adds NO financial math; it only frames existing aggregates as cards,
 // ranks them by materiality, and enforces the neutral→positive tone mix (§5).
-import type { Transaction, Budget, BudgetAllocation, Goal, Debt, Asset, ExchangeRates } from '../types';
+import type { Transaction, Budget, BudgetAllocation, Goal, Debt, Asset, ExchangeRates, RecurringSchedule } from '../types';
+import { monthOutlook } from './budgetProgress';
 import { monthlyData, spendByCategory, computePulseScore, totalMonthlyDebtPayment, reportableTxns } from './calculations';
 import { getMonthKey, nowMonthKey, fmtShort } from './format';
 import { getCat } from '../constants';
@@ -46,6 +47,8 @@ export interface FeedInput {
   rates: ExchangeRates;
   budgetAllocations?: BudgetAllocation[];
   includePulse?: boolean;
+  /** v10.147.0 — bills still due this month, for the month outlook's forecast. */
+  recurring?: RecurringSchedule[];
 }
 
 const prevMonthKeys = (txns: Transaction[], n: number): string[] =>
@@ -116,10 +119,12 @@ export function buildInsightFeed(input: FeedInput, limit = 5): FeedCard[] {
     const day = now.getDate();
     const daysInMonth = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
     if (day >= 5 && day < daysInMonth) {
-      const projected = Math.round(expense / day * daysInMonth);
+      // v10.147.0 — the month outlook (lib/budgetProgress): the projection the Dashboard and Budgets use. A bill
+      // paid on the 1st is counted once, not stretched across the month as the old run-rate did.
+      const projected = Math.round(monthOutlook({ transactions, schedules: input.recurring, debts, baseCurrency, rates }).projected);
       cards.push({ id: `forecast-spend-${mk}`, type: 'forecast', tone: 'neutral', emoji: '🔮',
-        big: `≈ ${C(projected)}`, line: `At this pace, your spending lands near ${C(projected)} by month-end.`,
-        issue: 'spending-pace', period: mk, estimated: true, basis: 'Month-to-date expense divided by elapsed calendar days, projected over this month. Bills and timing can change the outcome.',
+        big: `Spending ≈ ${C(projected)} by month-end`, line: `Including bills still due, your spending lands near ${C(projected)} this month.`,
+        issue: 'spending-pace', period: mk, estimated: true, basis: 'Bills already paid count once and bills still due this month are added; everyday spending is projected at its daily rate so far.',
         to: '/reports', materiality: 58 });
     }
   }

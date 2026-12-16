@@ -253,7 +253,7 @@ export function planLoanPayment(view: LoanView, input: LoanPaymentInput, currenc
   if (!(input.amount > 0) || !exact(input.amount)) throw new LoanPaymentRefused('invalid_payment');
   if (view.paidOff) throw new LoanPaymentRefused('loan_paid_off');
   let interest = 0;
-  let principal = 0;
+  let principal: number;
   let closes = false;
   if (input.kind === 'emi') {
     if (!(debt.minimumPayment > 0)) throw new LoanPaymentRefused('no_emi');

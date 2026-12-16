@@ -83,17 +83,17 @@ function Drawer({ title, onClose, children }: DrawerProps) {
       >
         <div className="flex items-center gap-2.5 px-4 py-3.5 border-b border-line">
           <span
-            className="w-[34px] h-[34px] rounded-r2 flex items-center justify-center text-[17px] flex-shrink-0"
+            className="w-[34px] h-[34px] rounded-r2 flex items-center justify-center text-lead flex-shrink-0"
             style={{ background: 'color-mix(in srgb, hsl(var(--denim)) 16%, transparent)', color: 'var(--info-text)' }}
             aria-hidden
           >✦</span>
           {/* v10.54.0 (owner) — the "Vyact does the maths, not guesswork" subtitle is
               gone; the honest caveat is the AI disclaimer under the composer. */}
           <div className="flex-1 min-w-0">
-            <div className="font-display font-normal text-[16px] leading-tight text-ink truncate">{title}</div>
+            <div className="font-display font-normal text-lead leading-tight text-ink truncate">{title}</div>
           </div>
           <button onClick={onClose} className="text-ink-dim hover:text-ink transition-colors p-1 flex-shrink-0" aria-label="Close">
-            <X size={18} />
+            <X size={20} />
           </button>
         </div>
         <div className="flex-1 min-h-0 flex flex-col p-4">

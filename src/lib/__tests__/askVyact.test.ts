@@ -240,7 +240,7 @@ describe('tone + seam (spec §7/§3)', () => {
     const turn = await runAssistant('what is my net worth', makeCtx(), null, 0);
     expect(turn.intentId).toBe('unavailable');
     expect(turn.clarify).toBe(true);
-    expect(turn.reply.toLowerCase()).toContain("isn't set up");
+    expect(turn.reply.toLowerCase()).toContain('switched off');   // v10.147.0: says what still works
   });
 
   it('CON-UNIT-ASK-055 · an unreachable model degrades honestly, never silently', async () => {

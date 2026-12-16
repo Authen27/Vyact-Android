@@ -32,10 +32,11 @@ import { fmt, fmtNet, fmtSigned, dateKeyIn } from '../lib/format';
 import { getCat } from '../constants';
 import { spring } from '../lib/motion';
 import {
-  PAYMENT_MODE_LABEL, STALE_AFTER_DAYS, accountGroup, accountsSummary, cardFigures, nextDueDate, staleDays,
+  paymentModeLabel, STALE_AFTER_DAYS, accountGroup, accountsSummary, cardFigures, nextDueDate, staleDays,
 } from '../lib/accountsView';
 import type { Account, Transaction } from '../types';
 import PageHead from '../components/ui/PageHead';
+import { METRIC } from '../lib/glossary';
 
 const round2 = (n: number) => Math.round(n * 100) / 100;
 const ordinal = (n: number) => {
@@ -93,7 +94,8 @@ export default function Accounts() {
       banks,
       cards,
       archived: onScreen.filter(a => a.isArchived).sort(order),
-      summary: accountsSummary(live, a => balances.get(a.id) ?? 0),
+      // v10.133.0 (Q5, FE-UIC-12): archived accounts count, as in Net Worth and Pip.
+      summary: accountsSummary(onScreen, a => balances.get(a.id) ?? 0),
       bankTotal: round2(banks.reduce((sum, a) => sum + (balances.get(a.id) ?? 0), 0)),
       stale: [...cash, ...banks, ...cards]
         .map(a => ({ a, days: staleDays(a, now) }))
@@ -138,18 +140,26 @@ export default function Accounts() {
             style={{ background: 'var(--canvas)', boxShadow: 'var(--neu)' }}>
             <div className="min-w-0">
               <div className="ui-label">Spendable now</div>
-              <AnimatedMoney amount={view.summary.spendableNow} currency={baseCurrency} className="num font-bold text-[27px] text-ink" />
+              <AnimatedMoney hero viewKey="accounts-spendable" amount={view.summary.spendableNow} currency={baseCurrency} className="num font-bold text-headline text-ink" />
             </div>
-            <div className="text-right text-[12px] leading-[1.75] text-ink-dim">
-              <div>Available cash <span className="num font-semibold" style={{ color: 'var(--good-text)' }}>{fmtNet(view.summary.cashAvailable, baseCurrency)}</span></div>
+            <div className="text-right text-meta leading-[1.75] text-ink-dim">
+              <div>{METRIC.cashAvailable.label} <span className="num font-semibold" style={{ color: 'var(--good-text)' }}>{fmtNet(view.summary.cashAvailable, baseCurrency)}</span></div>
               <div>On card <span className="num font-semibold" style={{ color: 'var(--warn-text)' }}>{fmt(view.summary.cardOutstanding, baseCurrency)}</span></div>
             </div>
           </div>
           <div className="hidden lg:grid grid-cols-3 gap-3">
-            <SummaryTile label="Available cash" amount={view.summary.cashAvailable} currency={baseCurrency} tone="sage" />
+            <SummaryTile label={METRIC.cashAvailable.label} amount={view.summary.cashAvailable} currency={baseCurrency} tone="sage" />
             <SummaryTile label="Card outstanding" amount={view.summary.cardOutstanding} currency={baseCurrency} tone="honey" />
             <SummaryTile label="Spendable now" amount={view.summary.spendableNow} currency={baseCurrency} />
           </div>
+          {(view.summary.archivedHeld !== 0 || view.summary.archivedOwed !== 0) && (
+            <p className="text-small text-ink-dim">
+              Includes {[
+                view.summary.archivedHeld !== 0 ? `${fmtNet(view.summary.archivedHeld, baseCurrency)} in archived accounts` : null,
+                view.summary.archivedOwed !== 0 ? `${fmt(view.summary.archivedOwed, baseCurrency)} owed on archived cards` : null,
+              ].filter(Boolean).join(' and ')}. Restore one to move or reconcile it.
+            </p>
+          )}
 
           {/* The region keeps the name "Cash in Hand" (one per household); the group heading says Cash.
               No count or total — the card itself carries the one balance. */}
@@ -168,7 +178,7 @@ export default function Accounts() {
             <div className="flex flex-col gap-3">
               {view.banks.map(row)}
             </div>
-            {view.banks.length === 0 && <p className="text-[0.84rem] text-ink-dim px-1">No bank accounts yet.</p>}
+            {view.banks.length === 0 && <p className="text-body text-ink-dim px-1">No bank accounts yet.</p>}
           </section>
 
           <section aria-label="Credit Card">
@@ -178,7 +188,7 @@ export default function Accounts() {
             <div className="flex flex-col gap-3">
               {view.cards.map(row)}
             </div>
-            {view.cards.length === 0 && <p className="text-[0.84rem] text-ink-dim px-1">No credit cards yet.</p>}
+            {view.cards.length === 0 && <p className="text-body text-ink-dim px-1">No credit cards yet.</p>}
           </section>
 
           {/* The narrowed scope, made legible: where the other account types went. */}
@@ -190,10 +200,10 @@ export default function Accounts() {
           {view.archived.length > 0 && (
             <div className="mt-2 lg:mt-3">
               <button type="button" aria-expanded={showArchived} onClick={() => setShowArchived(s => !s)}
-                className="w-full flex items-center gap-3 px-1 py-3 text-left text-[13px] text-ink-mid border-t border-line lg:border-0 lg:rounded-r3 lg:px-4 lg:opacity-60 lg:[background:var(--canvas)] lg:[box-shadow:var(--neu-sm)]">
+                className="w-full flex items-center gap-3 px-1 py-3 text-left text-small text-ink-mid border-t border-line lg:border-0 lg:rounded-r3 lg:px-4 lg:opacity-60 lg:[background:var(--canvas)] lg:[box-shadow:var(--neu-sm)]">
                 <span aria-hidden>🗄️</span>
                 <span className="font-semibold">Archived · {view.archived.length}</span>
-                <span className="text-ink-dim text-[12px] truncate">— {view.archived.map(a => a.name).join(', ')}</span>
+                <span className="text-ink-dim text-meta truncate">— {view.archived.map(a => a.name).join(', ')}</span>
                 <span className="ml-auto text-ink-dim" aria-hidden>{showArchived ? '▾' : '▸'}</span>
               </button>
               {showArchived && (
@@ -202,10 +212,10 @@ export default function Accounts() {
                     <div key={a.id} className="flex items-center gap-3 rounded-r3 px-4 py-3 opacity-60"
                       style={{ background: 'var(--canvas)', boxShadow: 'var(--neu-sm)' }}>
                       <span aria-hidden>{iconOf(a)}</span>
-                      <span className="flex-1 min-w-0 truncate text-[0.9rem] text-ink">{a.name}</span>
-                      <span className="num text-[0.9rem] text-ink-mid">{signedMoney(a, view.balances.get(a.id) ?? 0, baseCurrency)}</span>
+                      <span className="flex-1 min-w-0 truncate text-lead text-ink">{a.name}</span>
+                      <span className="num text-lead text-ink-mid">{signedMoney(a, view.balances.get(a.id) ?? 0, baseCurrency)}</span>
                       <button type="button" onClick={() => restore(a)}
-                        className="min-h-[44px] px-1 text-[12px] font-medium text-ink-mid hover:text-ink">Restore</button>
+                        className="min-h-[44px] px-1 text-meta font-medium text-ink-mid hover:text-ink">Restore</button>
                     </div>
                   ))}
                 </div>
@@ -217,21 +227,22 @@ export default function Accounts() {
         {/* Desktop rail. */}
         <aside className="hidden lg:flex flex-col gap-3.5">
           <div className="rounded-r3 px-[22px] py-5" style={{ background: 'var(--canvas)', boxShadow: 'var(--neu)' }}>
-            <div className="ui-label mb-3" style={{ color: 'var(--warn-text)' }}>
-              Needs your attention
+            {/* v10.147.0 (UX audit C): the heading follows the state — no amber "Needs your attention" over "all checked". */}
+            <div className="ui-label mb-3" style={{ color: view.stale.length === 0 ? 'var(--good-text)' : 'var(--warn-text)' }}>
+              {view.stale.length === 0 ? 'All balances checked' : 'Needs your attention'}
             </div>
             {view.stale.length === 0 ? (
-              <p className="text-[12.5px] text-ink-dim leading-snug">
+              <p className="text-small text-ink-dim leading-snug">
                 Every balance has been checked against a statement in the last {STALE_AFTER_DAYS} days.
               </p>
             ) : (
               <>
                 {view.stale.map(({ a, days }) => (
                   <button key={a.id} type="button" onClick={() => reconcile(a.id)}
-                    className="w-full flex items-center gap-2.5 py-2 text-left text-[12.5px] text-ink-mid hover:text-ink">
+                    className="w-full flex items-center gap-2.5 py-2 text-left text-small text-ink-mid hover:text-ink">
                     <span aria-hidden>{iconOf(a)}</span>
                     <span className="flex-1 min-w-0 truncate">{a.name} · {days} days stale</span>
-                    <span className="text-[12px] font-medium" style={{ color: 'var(--warn-text)' }}>Reconcile</span>
+                    <span className="text-meta font-medium" style={{ color: 'var(--warn-text)' }}>Reconcile</span>
                   </button>
                 ))}
                 <Button full className="mt-3" onClick={() => reconcile(view.stale[0].a.id)}>
@@ -246,12 +257,15 @@ export default function Accounts() {
   );
 }
 
+/** Status TEXT colours: the readable text shade of each status fill (light theme: >= 4.5:1). */
+const STATUS_TEXT = { sage: 'var(--good-text)', honey: 'var(--warn-text)' } as const;
+
 function SummaryTile({ label, amount, currency, tone }: { label: string; amount: number; currency: string; tone?: 'sage' | 'honey' }) {
   return (
     <div className="rounded-r3 p-4 min-w-0" style={{ background: 'var(--canvas)', boxShadow: 'var(--neu)' }}>
       <div className="ui-label mb-2">{label}</div>
-      <span style={tone ? { color: `hsl(var(--${tone}))` } : undefined}>
-        <AnimatedMoney amount={amount} currency={currency} className="num font-bold text-[22px]" />
+      <span style={tone ? { color: STATUS_TEXT[tone] } : undefined}>
+        <AnimatedMoney viewKey={`accounts-tile-${label}`} amount={amount} currency={currency} className="num font-bold text-headline" />
       </span>
     </div>
   );
@@ -262,11 +276,11 @@ function GroupBar({ icon, name, count, unit, total, tone }: {
 }) {
   return (
     <div className="flex items-center gap-3 px-1 pt-4 pb-3">
-      <span className="w-[26px] h-[26px] rounded-r2 flex items-center justify-center text-[13px] flex-shrink-0"
+      <span className="w-[26px] h-[26px] rounded-r2 flex items-center justify-center text-small flex-shrink-0"
         style={{ background: 'var(--well-bg)', boxShadow: 'var(--well-shadow)', border: '1px solid var(--well-border)' }} aria-hidden>{icon}</span>
-      <h2 className="font-bold text-[14px] text-ink">{name}</h2>
-      {count !== undefined && unit && <span className="text-[12px] text-ink-dim">{count} {count === 1 ? unit[0] : unit[1]}</span>}
-      {total !== undefined && <span className="ml-auto num font-bold text-[15px]" style={{ color: `hsl(var(--${tone}))` }}>{total}</span>}
+      <h2 className="font-bold text-body text-ink">{name}</h2>
+      {count !== undefined && unit && <span className="text-meta text-ink-dim">{count} {count === 1 ? unit[0] : unit[1]}</span>}
+      {total !== undefined && <span className="ml-auto num font-bold text-lead" style={{ color: STATUS_TEXT[tone] }}>{total}</span>}
     </div>
   );
 }
@@ -274,14 +288,14 @@ function GroupBar({ icon, name, count, unit, total, tone }: {
 function CrossLink({ icon, title, description, onClick }: { icon: string; title: string; description: string; onClick: () => void }) {
   return (
     <button type="button" onClick={onClick}
-      className="w-full flex items-center gap-3 px-1 py-3 text-left text-[13px] text-ink-mid border-t border-line lg:border-0 lg:rounded-r3 lg:p-4 lg:[background:var(--canvas)] lg:[box-shadow:var(--neu-sm)]">
-      <span className="text-[14px] lg:w-[34px] lg:h-[34px] lg:rounded-r2 lg:flex lg:items-center lg:justify-center lg:[background:var(--sunken)] lg:[box-shadow:var(--neu-inset)]" aria-hidden>{icon}</span>
+      className="w-full flex items-center gap-3 px-1 py-3 text-left text-small text-ink-mid border-t border-line lg:border-0 lg:rounded-r3 lg:p-4 lg:[background:var(--canvas)] lg:[box-shadow:var(--neu-sm)]">
+      <span className="text-body lg:w-[34px] lg:h-[34px] lg:rounded-r2 lg:flex lg:items-center lg:justify-center lg:[background:var(--sunken)] lg:[box-shadow:var(--neu-inset)]" aria-hidden>{icon}</span>
       <span className="min-w-0">
         <span className="font-semibold text-ink">{title}</span>
         <span className="text-ink-dim"> — </span>
-        <span className="text-ink-dim text-[12px]">{description.replace(/^[^—]*— /, '')}</span>
+        <span className="text-ink-dim text-meta">{description.replace(/^[^—]*— /, '')}</span>
       </span>
-      <span className="ml-auto text-[15px]" style={{ color: 'var(--accent-text)' }} aria-hidden>→</span>
+      <span className="ml-auto text-lead" style={{ color: 'var(--accent-text)' }} aria-hidden>→</span>
     </button>
   );
 }
@@ -315,10 +329,13 @@ function AccountRow({ acc, balance, currency, now, ledgerOpen, onOpen, onReconci
   } else if (days !== null) {
     line = <span style={{ color: 'var(--warn-text)' }}>not reconciled in {days} days</span>;
   } else if (isCash) {
-    line = 'Notes and coins you hold';
+    // v10.148.0 (Android UX audit #16) — cash below zero cannot happen: say so, and offer the fix.
+    line = balance < -0.005
+      ? <span style={{ color: 'var(--warn-text)' }}>Cash can't be below zero. <button type="button" onClick={onReconcile} className="underline underline-offset-2 relative z-[2]">Reconcile?</button></span>
+      : 'Notes and coins you hold';
   } else {
     line = acc.paymentModes?.length
-      ? acc.paymentModes.map(m => PAYMENT_MODE_LABEL[m]).join(' · ')
+      ? acc.paymentModes.map(m => paymentModeLabel(m, currency)).join(' · ')
       : 'Add the payment modes you use';
   }
   const stale = days !== null;
@@ -329,23 +346,24 @@ function AccountRow({ acc, balance, currency, now, ledgerOpen, onOpen, onReconci
       <div className="flex items-center gap-3">
         <button type="button" onClick={onOpen} aria-label={`Edit ${acc.name}`}
           className="flex items-center gap-3 flex-1 min-w-0 text-left bg-transparent border-none cursor-pointer">
-          <span className="w-10 h-10 rounded-r2 flex items-center justify-center text-[18px] flex-shrink-0"
+          <span className="w-10 h-10 rounded-r2 flex items-center justify-center text-title flex-shrink-0"
             style={{ background: 'var(--well-bg)', boxShadow: 'var(--well-shadow)', border: '1px solid var(--well-border)' }} aria-hidden>{iconOf(acc)}</span>
           <span className="min-w-0">
             <span className="flex items-center gap-1.5">
-              <span className="font-bold text-[15px] text-ink truncate">{acc.name}</span>
+              <span className="font-bold text-lead text-ink truncate">{acc.name}</span>
               {/* W6 (audit FE-UIS-11): an onboarding estimate (take-home pay as opening cash) is not a
                   counted balance until it is reconciled, which confirms it. */}
               {isEstimate(acc) && <EstimatedTag confidence={acc.confidence!} source={acc.source} className="flex-shrink-0" />}
               {acc.isDefault && (
                 <>
-                  <span className="text-[12px]" style={{ color: 'var(--warn-text)' }} aria-hidden>★</span>
-                  <span className="hidden lg:inline text-[11px] text-ink-dim">Default account</span>
+                  <span className="text-meta" style={{ color: 'var(--warn-text)' }} aria-hidden>★</span>
+                  {/* v10.148.0 (Android UX audit #16) — the star says what it means on every width. */}
+                  <span className="text-caption text-ink-dim flex-shrink-0"><span className="lg:hidden">Default</span><span className="hidden lg:inline">Default account</span></span>
                 </>
               )}
             </span>
-            {phoneLine !== null && <span className="lg:hidden block text-[12px] text-ink-dim truncate mt-0.5">{phoneLine}</span>}
-            <span className={`${phoneLine !== null ? 'hidden lg:block' : 'block'} text-[12px] text-ink-dim truncate mt-0.5`}>{line}</span>
+            {phoneLine !== null && <span className="lg:hidden block text-meta text-ink-dim truncate mt-0.5">{phoneLine}</span>}
+            <span className={`${phoneLine !== null ? 'hidden lg:block' : 'block'} text-meta text-ink-dim truncate mt-0.5`}>{line}</span>
           </span>
         </button>
 
@@ -359,14 +377,14 @@ function AccountRow({ acc, balance, currency, now, ledgerOpen, onOpen, onReconci
         )}
 
         <div className="text-right flex-shrink-0">
-          <div className="num font-bold text-[17px]"
-            style={{ color: isCard && balance < 0 ? 'hsl(var(--honey))' : undefined }}>
+          <div className="num font-bold text-lead"
+            style={{ color: isCard && balance < 0 ? 'var(--warn-text)' : undefined }}>
             {signedMoney(acc, balance, currency)}
           </div>
           {!isCash && (
             <button type="button" onClick={stale ? onReconcile : onToggleLedger}
               aria-expanded={stale ? undefined : ledgerOpen}
-              className="block ml-auto text-[12px] font-medium mt-0.5 hover:opacity-70"
+              className="block ml-auto text-meta font-medium mt-0.5 hover:opacity-70"
               style={{ color: stale ? 'var(--warn-text)' : 'var(--ff-ink-3, inherit)' }}>
               {stale ? 'Reconcile ›' : ledgerOpen ? 'Hide ledger' : 'Ledger ›'}
             </button>
@@ -380,7 +398,7 @@ function AccountRow({ acc, balance, currency, now, ledgerOpen, onOpen, onReconci
               style={{ width: `${Math.min(100, figures.utilisation * 100)}%`, background: 'hsl(var(--denim))' }} />
           </div>
           {/* The percentage is not capped — a card over its limit says so; only the bar stops at full. */}
-          <div className="text-[12px] text-ink-dim mt-1.5">
+          <div className="text-meta text-ink-dim mt-1.5">
             {Math.round(figures.utilisation * 100)}% of limit used{due ? ` · due ${due}` : ''}
           </div>
         </div>
@@ -401,7 +419,7 @@ function AccountRow({ acc, balance, currency, now, ledgerOpen, onOpen, onReconci
           <AccountLedger account={acc} txns={transactions} baseCur={currency} rates={rates} />
           {!isCash && (
             <button type="button" onClick={onReconcile}
-              className="mt-1 ml-1 min-h-[44px] text-[12px] font-medium text-ink-mid hover:text-ink">Reconcile against a statement ›</button>
+              className="mt-1 ml-1 min-h-[44px] text-meta font-medium text-ink-mid hover:text-ink">Reconcile against a statement ›</button>
           )}
         </>
       )}
@@ -417,24 +435,26 @@ function AccountLedger({ account, txns, baseCur, rates }: {
   const rows = useMemo(() => accountLedgerRows(account, txns, baseCur, rates), [account, txns, baseCur, rates]);
 
   const log = (account.reconciliationLog ?? []).slice(-5).reverse();
-  if (!rows.length && !log.length) return <div className="mt-3 pl-1 text-[0.72rem] text-ink-dim">No entries yet.</div>;
+  if (!rows.length && !log.length) return <div className="mt-3 pl-1 text-meta text-ink-dim">No entries yet.</div>;
   return (
     <div className="mt-3 ml-1 border-l-2 border-line pl-3 space-y-1">
       {/* Reconcile adjustments appear in account history ONLY — never in a spend total. */}
       {log.map((e, i) => (
-        <div key={`log-${i}`} className="flex items-center gap-2 text-[0.74rem] text-ink-dim italic">
-          <span className="num text-[11px] w-[4.5rem] shrink-0">{e.at.length > 10 ? dateKeyIn(new Date(e.at)) : e.at}</span>
+        <div key={`log-${i}`} className="flex items-center gap-2 text-meta text-ink-dim italic">
+          <span className="num text-caption w-[4.5rem] shrink-0">{e.at.length > 10 ? dateKeyIn(new Date(e.at)) : e.at}</span>
           <span className="flex-1 truncate">
             {e.kind === 'investment' ? 'Value updated' : e.kind === 'merge' ? (e.note ?? 'History moved in') : 'Reconcile adjustment'}
             {' '}({e.delta >= 0 ? '+' : ''}{Math.round(e.delta)})
           </span>
         </div>
       ))}
-      {rows.slice(0, 50).map(({ t, impact, runningAfter }) => (
-        <div key={t.id} className="flex items-center gap-2 text-[0.78rem]">
-          <span className="text-ink-dim num text-[11px] w-[4.5rem] shrink-0">{t.date}</span>
-          <span className="flex-1 truncate text-ink-mid">{t.description || getCat(t.category).label}</span>
-          <span className="num" style={{ color: impact < 0 ? 'hsl(var(--terra))' : 'hsl(var(--sage))' }}>
+      {rows.slice(0, 50).map(({ t, impact, runningAfter, date, key, receipt }) => (
+        <div key={key} className="flex items-center gap-2 text-small">
+          <span className="text-ink-dim num text-caption w-[4.5rem] shrink-0">{date}</span>
+          <span className="flex-1 truncate text-ink-mid">
+            {receipt ? `${receipt} paid you back · ${t.description || 'split'}` : (t.description || getCat(t.category).label)}
+          </span>
+          <span className="num" style={{ color: impact < 0 ? 'var(--crit-text)' : 'var(--good-text)' }}>
             {fmtSigned(impact, baseCur)}
           </span>
           <span className="num text-ink-dim w-20 text-right">{fmtNet(runningAfter, baseCur)}</span>

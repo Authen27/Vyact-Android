@@ -166,7 +166,7 @@ export const HELP_TOPICS: readonly HelpTopic[] = [
     question: 'How do I track a loan and record a payment?',
     answer: 'Add a debt with its current balance and the terms you know. Use its payment action when you make a payment, so the selected loan and paying account are connected.',
     steps: ['Open Debts and add the debt, current balance, interest rate and minimum monthly payment.', 'Choose the debt payment action and check the amount, paying account and linked loan.', 'Review the interest and principal portions before saving the payment.'],
-    note: 'The whole payment counts as Loan / EMI spending in your totals and budgets; its principal also reduces the loan balance. Avalanche prioritises higher interest rates; Snowball prioritises smaller balances. Payoff projections depend on your recorded terms and payments, not a lender guarantee.',
+    note: 'The whole payment counts as Loan payment spending in your totals and budgets; its principal also reduces the loan balance. Avalanche prioritises higher interest rates; Snowball prioritises smaller balances. Payoff projections depend on your recorded terms and payments, not a lender guarantee.',
     keywords: ['debt', 'loan', 'EMI', 'principal', 'interest', 'avalanche', 'snowball', 'payoff'],
     link: { to: '/debts', label: 'Open Debts' },
     image: screenshot('debt', 'Add Debt records the current balance and loan terms'),
@@ -183,7 +183,7 @@ export const HELP_TOPICS: readonly HelpTopic[] = [
     id: 'missing-entry', group: 'Everyday money',
     question: 'Why can I not find an entry or see it in totals?',
     answer: 'Check the selected household and date range first. In Transactions, clear filters and search for the description. Check whether a recurring entry is still awaiting confirmation.',
-    note: 'Entries marked "Exclude from household totals and charts" are left out of them but stay visible to everyone in the household; it is not a privacy setting. Transfers and investments are excluded from ordinary income and spending. A missing entry is not always a failed save: check before adding it again.',
+    note: 'Entries marked "Leave out of household totals" are left out of them but stay visible to everyone in the household; it is not a privacy setting. Transfers and investments are excluded from ordinary income and spending. A missing entry is not always a failed save: check before adding it again.',
     keywords: ['missing', 'filter', 'search', 'private', 'exclude', 'totals', 'pending', 'duplicate'],
     link: { to: '/transactions', label: 'Find a transaction' },
   },
@@ -206,18 +206,37 @@ export const HELP_TOPICS: readonly HelpTopic[] = [
   {
     id: 'sync', group: 'Access and support',
     question: 'Is my data on this device or synced to my account?',
-    answer: 'Check Settings under Sync & backup. Cloud mode syncs household data with your signed-in account. Local-only mode keeps an anonymous household on this browser and does not provide multi-device sharing.',
+    answer: 'Check Settings under Backup & export. Cloud mode syncs household data with your signed-in account. Local-only mode keeps an anonymous household on this browser and does not provide multi-device sharing.',
     note: 'Cloud changes refresh when the app regains focus or connectivity and during periodic refreshes; they are not an instant live feed. If a save or sync reports a problem, keep the device data intact and resolve the warning before clearing browser storage.',
     keywords: ['sync', 'offline', 'local', 'cloud', 'device', 'refresh', 'save error'],
     link: { to: '/settings', label: 'Check sync settings' },
   },
   {
+    // v10.149.0 (interaction audit #4, #5, #1) — what a regular user does faster, findable from search.
+    id: 'many-at-once', group: 'Everyday money',
+    question: 'Can I change or delete several entries at once, or undo a delete?',
+    answer: 'In Transactions, tap Select (or hold an entry for half a second on a phone), tick the entries, then change their category or delete them. A delete from a list never asks first: the item goes at once and Undo brings it back for 8 seconds. On a phone, pull down at the top of a list to fetch the latest.',
+    note: 'Splits, loan payments and the entries a bill made are not selectable: each has its own page, so its links stay right. Deleting from inside a form still asks, because the form closes as it deletes.',
+    keywords: ['select', 'bulk', 'several', 'many', 'multiple', 'recategorise', 'recategorize', 'undo', 'delete', 'refresh', 'pull'],
+    link: { to: '/transactions', label: 'Open Transactions' },
+  },
+  {
+    // v10.149.0 (interaction audit #12) — the shortcuts that exist, said once. No single-letter shortcuts
+    // (owner decision, 13 Oct 2026, WCAG 2.1.4): every shortcut uses a modifier or works only in a field.
+    id: 'shortcuts', group: 'Access and support',
+    question: 'What keyboard shortcuts does Vyact have?',
+    answer: 'Ctrl K (⌘ K on a Mac) searches everything from any page. On Transactions, / puts you in the search box. Esc closes a form, a sheet or search. Tab moves through a page and Enter or Space opens the focused entry; in Select mode they tick it.',
+    note: 'There are no single-letter shortcuts, so typing in Vyact never triggers something by accident, and nothing clashes with screen readers or voice control.',
+    keywords: ['keyboard', 'shortcut', 'shortcuts', 'hotkey', 'ctrl k', 'cmd k', 'command', 'search', 'accessibility', 'tab'],
+    link: { to: '/transactions', label: 'Try / on Transactions' },
+  },
+  {
     id: 'exports', group: 'Access and support',
     question: 'Can I download a copy of my data?',
-    answer: 'In Settings, open Sync & backup. Export CSV downloads transaction rows for spreadsheet review. Download Backup produces the JSON snapshot currently offered by the app.',
+    answer: 'In Settings, open Backup & export. Export CSV downloads transaction rows for spreadsheet review. Download Backup produces the JSON snapshot currently offered by the app.',
     note: 'Treat these files as sensitive. The JSON export is not a complete, verified restore of every account, schedule and relationship, and Help does not promise a one-click restore. Do not use it as the sole safeguard before erasing data.',
     keywords: ['export', 'CSV', 'JSON', 'backup', 'download', 'restore', 'import'],
-    link: { to: '/settings', label: 'Open Sync & backup' },
+    link: { to: '/settings', label: 'Open Backup & export' },
   },
   {
     id: 'currency', group: 'Access and support',

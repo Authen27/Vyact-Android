@@ -1,3 +1,4 @@
+import { useId } from 'react';
 // Aurora amount field (v10.1, forms doctrine; keypad removed v10.5.4 — the
 // OS's own number keyboard covers typing fine, so the bespoke in-sheet keypad
 // was just an extra tap away from a control the device already provides).
@@ -25,19 +26,30 @@ export function sanitizeAmount(raw: string): string {
  *  input pops the OS keyboard immediately on open, and Chrome's own
  *  autofill-candidate outline showed up around it uninvited; the field is
  *  the first, largest control on the page and still an obvious first tap. */
-export function AmountField({ value, currencySymbol = '$', onChange }: {
+export function AmountField({ value, currencySymbol = '$', onChange, error }: {
   value: string; currencySymbol?: string; onChange: (v: string) => void;
+  /** v10.147.0 (UX audit D) — shown under the amount, tied to it for screen readers. */
+  error?: string;
 }) {
+  const errorId = useId();
+  // v10.147.0 (UX audit G): the input is as wide as its figure, so the symbol sits beside it ("$ 0" had a gap).
+  const chars = Math.min(12, Math.max(1, (value || '0').length));
   return (
-    <div className="flex items-baseline justify-center gap-0.5 py-1">
-      <span className="text-[24px] font-medium text-ink-dim">{currencySymbol}</span>
-      <input
-        type="text" inputMode="decimal" autoComplete="off" placeholder="0"
-        aria-label="Amount"
-        className="num font-bold text-[38px] sm:text-[40px] leading-none tracking-tight text-ink bg-transparent border-none outline-none text-center w-full max-w-[200px]"
-        value={value}
-        onChange={e => onChange(sanitizeAmount(e.target.value))}
-      />
+    <div className="py-1">
+      <div className="flex items-baseline justify-center gap-1">
+        <span className="text-headline font-medium text-ink-dim">{currencySymbol}</span>
+        <input
+          type="text" inputMode="decimal" autoComplete="off" placeholder="0"
+          aria-label="Amount"
+          aria-invalid={error ? true : undefined}
+          aria-describedby={error ? errorId : undefined}
+          className="num font-bold text-display sm:text-display leading-none tracking-tight text-ink bg-transparent border-none outline-none text-left"
+          style={{ width: `${chars + 0.6}ch` }}
+          value={value}
+          onChange={e => onChange(sanitizeAmount(e.target.value))}
+        />
+      </div>
+      {error && <p id={errorId} className="text-center text-meta mt-1" style={{ color: 'var(--crit-text)' }}>{error}</p>}
     </div>
   );
 }

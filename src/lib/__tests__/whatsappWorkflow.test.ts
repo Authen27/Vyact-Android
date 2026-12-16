@@ -13,8 +13,9 @@ vi.mock('../../../../supabase/functions/_shared/agent/assistantCore.ts', () => (
 vi.mock('../../../../supabase/functions/_shared/agent/engine.ts', async () => {
   // W6 — the UPDATE list and the reconcile plan are the real engine functions; W3e — so is the
   // "paid X" approval plan (the app's generateTransaction → txnToRow + advanceSchedule).
-  const { renderForWhatsApp, balancesToCheck, reconcileOnServer, approveOccurrenceOnServer } = await import('../serverEngine');
-  return { contextFromRows: () => ({}), answerOnServer: engine.answerOnServer, renderForWhatsApp, balancesToCheck, reconcileOnServer, approveOccurrenceOnServer };
+  // v10.138.0 — template amounts are written by the app's own formatter.
+  const { renderForWhatsApp, balancesToCheck, reconcileOnServer, approveOccurrenceOnServer, fmt } = await import('../serverEngine');
+  return { contextFromRows: () => ({}), answerOnServer: engine.answerOnServer, renderForWhatsApp, balancesToCheck, reconcileOnServer, approveOccurrenceOnServer, fmt };
 });
 beforeEach(() => { vi.resetModules(); vi.clearAllMocks(); vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response('{}'))); });
 afterEach(() => vi.unstubAllGlobals());
@@ -348,7 +349,7 @@ describe('whatsapp-notify guards (W0)', () => {
   it('CON-UNIT-WA-W0-008 · marketing is refused until the recipient has opted in', async () => {
     const handler = await captureHandler(() => import('../../../../supabase/functions/whatsapp-notify/index'), ENABLED);
     tables();
-    expect(await (await call(handler, 'test-service-key', { event: 'reengagement', params: ['Rohan', '6,850', 'four'] })).json())
+    expect(await (await call(handler, 'test-service-key', { event: 'reengagement', params: ['Rohan', '₹6,850', 'four'], currency: 'INR' })).json())
       .toEqual(expect.objectContaining({ status: 'skipped', reason: 'marketing_consent_required' }));
     expect(fetch).not.toHaveBeenCalled();
   });
@@ -647,11 +648,12 @@ describe('WhatsApp preferences and taps (W2)', () => {
     const text = sentTexts()[0];
     expect(text).toContain('Bill reminders and large-spend alerts (always)');
     expect(text).toMatch(/Off:\n• Budget alerts/);
-    expect(text).toContain('Tips and weekly summaries');
+    // v10.132.0 (Q4, Q-WA-01): insights and tips are listed apart; the weekly summary is an insight.
+    expect(text).toMatch(/Off:\n(• .*\n)*• Insights: payday, the evening digest, the weekly summary and the month close\n• Tips and reminders/);
   });
 
   it('CON-UNIT-WA-P-007 · notify refuses a muted topic and marketing without opt-in, and records Meta’s id on a send', async () => {
-    const ENABLED = { WHATSAPP_OUTBOUND_ENABLED: 'true', WHATSAPP_APPROVED_TEMPLATES: 'budget_threshold_alert,weekly_summary' };
+    const ENABLED = { WHATSAPP_OUTBOUND_ENABLED: 'true', WHATSAPP_APPROVED_TEMPLATES: 'budget_threshold_alert,weekly_summary,reengagement_nudge' };
     const handler = await captureHandler(() => import('../../../../supabase/functions/whatsapp-notify/index'), ENABLED);
     const call = (body: Record<string, unknown>) => handler(new Request('https://edge.example.com/notify', { method: 'POST',
       headers: { Authorization: 'Bearer test-service-key' }, body: JSON.stringify({ householdId: 'h', toProfileId: 'p2', ...body }) }));
@@ -666,9 +668,15 @@ describe('WhatsApp preferences and taps (W2)', () => {
       q.update.mockImplementation((row: Record<string, unknown>) => { updates.push(row); return q; });
       return q;
     });
-    const budget = { event: 'budget_threshold_alert', params: ['Dining', '81', '9', '1,540'] };
+    // v10.138.0: amounts carry their symbol, and the currency is named (the original's text says ₹).
+    const budget = { event: 'budget_threshold_alert', params: ['Dining', '81', '9', '₹1,540'], currency: 'INR' };
+    // v10.142.0: Meta kept the budget alert as Marketing, so it needs marketing consent before a mute counts.
+    expect((await (await call(budget)).json()).reason).toBe('marketing_consent_required');
+    expect((await (await call({ event: 'reengagement', params: ['Rohan', '₹6,850', 'four'], currency: 'INR' })).json()).reason).toBe('marketing_consent_required');
+    // v10.132.0 (Q4, Q-WA-01): the weekly summary needs insights consent, not marketing.
+    expect((await (await call({ event: 'weekly_summary', params: ['₹1', '2', 'Dining'] })).json()).reason).toBe('insights_consent_required');
+    prefs = { ...prefs, marketing_opt_in: true };
     expect((await (await call(budget)).json()).reason).toBe('muted');
-    expect((await (await call({ event: 'weekly_summary', params: ['₹1', '2', 'Dining'] })).json()).reason).toBe('marketing_consent_required');
     prefs = { ...prefs, muted_topics: [] };
     vi.mocked(fetch).mockResolvedValue(new Response(JSON.stringify({ messages: [{ id: 'wamid.SENT' }] })));
     expect(await (await call(budget)).json()).toEqual({ status: 'sent', template: 'budget_threshold_alert' });
@@ -1031,7 +1039,7 @@ describe('W6b template replies in the webhook', () => {
     const logged = api.rpc.mock.calls.find(([n]) => n === 'whatsapp_log_transaction')![1] as Record<string, unknown>;
     expect(logged).toEqual(expect.objectContaining({ p_amount: 1200 }));
     expect(String(logged.p_description ?? '')).not.toMatch(/shared/i);
-    expect(templateSends()).toEqual([{ name: 'partner_split_prompt', body: ['You', '1,200', expect.any(String)] }]);
+    expect(templateSends()).toEqual([{ name: 'partner_split_prompt', body: ['You', '₹1,200', expect.any(String)] }]);
     vi.mocked(fetch).mockClear();
     await post(handler, { id: 'm-2', type: 'button', button: { payload: `partner_split_prompt:0:ps:${TXN}`, text: 'Split 50/50' } });
     const split = api.rpc.mock.calls.find(([n]) => n === 'whatsapp_split_even')![1] as Record<string, any>;
@@ -1552,7 +1560,7 @@ describe('T2d · WhatsApp writes and the replay sweep (BE-WA-09, BE-WA-12)', () 
       return queryResult(null, { message: 'disk full' }, 0);
     });
     const refused = await notify(new Request('https://edge.example.com/notify', { method: 'POST', headers: { Authorization: 'Bearer test-service-key' },
-      body: JSON.stringify({ event: 'reengagement', householdId: 'h', toProfileId: 'p2', params: ['Rohan', '6,850', 'four'] }) }));
+      body: JSON.stringify({ event: 'reengagement', householdId: 'h', toProfileId: 'p2', params: ['Rohan', '₹6,850', 'four'], currency: 'INR' }) }));
     expect(await refused.json()).toEqual(expect.objectContaining({ status: 'skipped', reason: 'marketing_consent_required' }));
     expect(errors.mock.calls.map((c: unknown[]) => String(c[0]))).toContainEqual(expect.stringMatching(/refusal not audited/));
     expect(fetch).not.toHaveBeenCalled();

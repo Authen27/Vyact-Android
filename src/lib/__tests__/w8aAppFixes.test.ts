@@ -34,14 +34,15 @@ describe('W8a · app fixes', () => {
     const withCtx = getInsights(txns, budgets, [], [], [], 'INR', {}, { allocations, netWorth: 2500 });
     expect(withCtx.find(c => /exceeded/.test(c.text))?.text).toBe('1 budget exceeded');
     // Net worth comes from the projection (live accounts), not the empty static asset array.
-    expect(withCtx.some(c => c.text === 'Net worth building')).toBe(true);
+    expect(withCtx.some(c => c.text === 'Net worth is positive')).toBe(true);
     expect(getInsights(txns, budgets, [], [], [], 'INR', {}, { allocations, netWorth: -10 }).some(c => /focus on payoff/.test(c.text))).toBe(true);
     expect(getInsights(txns, budgets, [], [], [], 'INR', {}, { allocations, netWorth: null }).some(c => /Net worth/.test(c.text))).toBe(false);
     // An annual line's limit is not a month's: never "exceeded" against one month of spending.
     const annual = [{ id: 'y', limit: 1200, currency: 'INR', scope: 'annual', periodYear: 2026 }] as Budget[];
     const annualAlloc = [{ id: 'ya', budgetId: 'y', category: 'food_dining', amount: 120 }] as BudgetAllocation[];
     expect(getInsights(txns, annual, [], [], [], 'INR', {}, { allocations: annualAlloc, netWorth: null }).some(c => /exceeded/.test(c.text))).toBe(false);
-    expect(src('lib/selectors.ts')).toMatch(/getInsights\(transactions, budgets, goals, debts, assets, base, rates, \{ allocations, netWorth \}\)/);
+    // v10.148.0 (H1) — and the month projection (spent so far, projected month-end spending).
+    expect(src('lib/selectors.ts')).toMatch(/getInsights\(transactions, budgets, goals, debts, assets, base, rates, \{\s*allocations, netWorth, spentSoFar: outlook\.spent, projectedSpend: outlook\.projected,\s*\}\)/);
   });
 
   it('W8a-MNY16-001 · the budget forecast skips paused schedules and loan EMIs (FE-MNY-16)', () => {

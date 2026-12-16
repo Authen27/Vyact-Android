@@ -24,7 +24,14 @@ import type {
   Profile, ExchangeRates,
 } from '../types';
 import { DEFAULT_RATES } from '../constants';
-import { uid } from './format';
+// v10.147.0 (UX audit H) — the demo household's ids are the same on every build. They were random, so a demo that
+// was rebuilt got new budget ids, and a notification keyed by its budget ("Rent at 100%") came back on every load.
+// The demo is local-only (dataSlice seeds it only without cloud), so fixed ids never meet another household's.
+let seedCounter = 0;
+function uid(): string {
+  seedCounter += 1;
+  return `00000000-0000-4000-8000-${seedCounter.toString(16).padStart(12, '0')}`;
+}
 import { loanView, planLoanPayment } from './loanSchedule';
 
 export interface SeedBundle {
@@ -64,6 +71,7 @@ export function nextOnDay(now: Date, day: number): string {
 }
 
 export function buildSeed(now: Date = new Date()): SeedBundle {
+  seedCounter = 0;
   const alexId = uid(), samId = uid();
   const members: Member[] = [
     { id: alexId, name: 'Alex', role: 'primary' },

@@ -76,18 +76,18 @@ export default function UpdateBanner() {
       role="status"
       aria-live="polite"
       className="fixed bottom-above-tabbar left-1/2 -translate-x-1/2 z-[300] w-[min(92vw,30rem)]
-                 bg-bg2 border border-line2 rounded-lg shadow-3 px-4 py-3
+                 bg-bg2 border border-line2 rounded-r3 shadow-3 px-4 py-3
                  flex items-center gap-3 animate-modalIn"
     >
-      <RefreshCw size={18} className={`text-coral flex-shrink-0 ${refreshing ? 'animate-spin' : ''}`} />
-      <div className="flex-1 min-w-0 text-[0.84rem] text-ink leading-snug">
+      <RefreshCw size={20} className={`text-coral flex-shrink-0 ${refreshing ? 'animate-spin' : ''}`} />
+      <div className="flex-1 min-w-0 text-body text-ink leading-snug">
         A new version of Vyact{latest ? ` (v${latest})` : ''} is available.
         <span className="text-ink-dim"> {refreshing ? 'Refreshing…' : 'Refresh to update.'}</span>
       </div>
       <button
         onClick={refresh}
         disabled={refreshing}
-        className="btn-primary py-1.5 px-3 text-xs flex-shrink-0 disabled:opacity-60 disabled:cursor-wait"
+        className="btn-primary py-1.5 px-3 text-meta flex-shrink-0 disabled:opacity-60 disabled:cursor-wait"
       >
         {refreshing ? 'Refreshing…' : 'Refresh'}
       </button>
