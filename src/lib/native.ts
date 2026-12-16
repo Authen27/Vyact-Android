@@ -9,6 +9,7 @@ import { Browser } from '@capacitor/browser';
 import { LocalNotifications } from '@capacitor/local-notifications';
 import { supabase, APP_URL } from './supabase';
 import { applyCrashReportsChoice } from './crashReporting';
+import { initExperiments } from './experiments';
 
 export const isNative = (): boolean => Capacitor.isNativePlatform();
 
@@ -145,6 +146,7 @@ export function initNativeShell(): void {
   document.documentElement.classList.add('is-native');
 
   followThemeWithSystemBars();
+  void initExperiments(); // Firebase A/B Testing (16 Dec 2026): each experiment's default until Remote Config answers
   void applyCrashReportsChoice(); // R6: hands the saved choice (off unless turned on) to Crashlytics; no-op in a build without it
   void dropServiceWorkers();
   routeWebOnlyLinksToBrowser();

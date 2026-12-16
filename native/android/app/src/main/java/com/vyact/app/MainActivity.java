@@ -1,5 +1,6 @@
 package com.vyact.app;
 
+import android.content.Intent;
 import android.os.Bundle;
 import com.getcapacitor.BridgeActivity;
 import com.getcapacitor.Plugin;
@@ -9,10 +10,18 @@ import com.getcapacitor.Plugin;
 public class MainActivity extends BridgeActivity {
   @Override
   public void onCreate(Bundle savedInstanceState) {
+    // "Share → Vyact" (text) becomes vyact://open/chat?text=… before Capacitor reads the launch intent.
+    setIntent(ShareIntents.asDeepLink(getIntent()));
     registerPlugin(WidgetBridgePlugin.class);
     registerOptionalPlugin("com.vyact.app.CrashReportingBridgePlugin");
     registerOptionalPlugin("com.vyact.app.SmsBridgePlugin");
     super.onCreate(savedInstanceState);
+  }
+
+  // A share while the app is already open (singleTask): the same deep link, delivered as appUrlOpen.
+  @Override
+  protected void onNewIntent(Intent intent) {
+    super.onNewIntent(ShareIntents.asDeepLink(intent));
   }
 
   // Optional plugins are looked up by name, so a build without them carries no reference to them:

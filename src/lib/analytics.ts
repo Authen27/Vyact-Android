@@ -11,6 +11,7 @@
 //   without updating docs/MEASUREMENT_PLAN.md is a review-block.
 
 import { sha256Hex } from './hash';
+import { forwardEvent } from './experiments'; // ANDROID-OVERLAY — Firebase A/B Testing goals (Android app only)
 
 type GtagFn = (
   command: 'event' | 'config' | 'set',
@@ -169,6 +170,7 @@ export function track(name: EventName, params: EventParams = {}): void {
   } catch {
     // fault-ok: analytics must never break the app
   }
+  forwardEvent(name, params as Record<string, unknown>); // ANDROID-OVERLAY — no-op without the Firebase Analytics plugin
 }
 
 /** Identify the active session without leaking household id. */

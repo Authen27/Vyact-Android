@@ -245,7 +245,13 @@ screen currently reads as "0% used" rather than showing real progress.)
     versions and a random install ID; collected only to fix crashes. Not shared, not used for ads. Declare it,
     and have the Privacy Policy say so, before a build with Crashlytics goes to Play.
   - *App activity* (Google Analytics: the pages and features used), which is on in the app as part of its
-    permissions (upstream v10.125.0).
+    permissions (upstream v10.125.0). **From v0.7 also Firebase Analytics** (A/B testing, owner 16 Dec 2026): the same
+    app events (bucketed, never amounts, names or notes), used for analytics only. Purpose: *Analytics*.
+  - *Device or other IDs* (add to the FCM line above): the Firebase Analytics app instance ID, for analytics only.
+    **No advertising ID**: the build strips `AD_ID` and turns every ad default off (`scripts/setup-firebase-ab.mjs`),
+    so answer **No** to "advertising ID" in Play Console's Advertising ID declaration.
+  - Before v0.7 goes to Play: the upstream Privacy Policy names Firebase Analytics and Remote Config for the Android
+    app (A/B testing), and this form is updated as above.
   - Data is **not sold**; users can **request deletion** (state the path in your policy).
 - **Content rating:** complete the questionnaire (finance app, no objectionable
   content → expected **Everyone**).

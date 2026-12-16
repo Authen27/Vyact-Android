@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useState } from 'react';
 import { LocalNotifications } from '@capacitor/local-notifications';
+import { MessageSquareText } from 'lucide-react';
 import { useStore } from '../../store';
 import { smsState, requestSmsPermission, setSmsEnabled, type SmsState } from '../../lib/sms/bridge';
+import OverlayRow from './OverlayRow';
 
 // Settings ▸ Preferences ▸ "Bank message detection" (Android sideload build only: smsState() is null
 // everywhere else, and the row simply is not rendered). This is the prominent disclosure and the one
-// place detection is switched on. Styled to match the page's own SettingRow rows.
+// place detection is switched on. Drawn with OverlayRow, which matches the page's own SettingRow.
 
 const RESTRICTED_HINT =
   'Android did not allow it. If Vyact was installed from a file rather than the Play Store, Android 13 and later '
@@ -53,21 +55,8 @@ export default function SmsDetectionCard() {
   }
 
   return (
-    <div id="bank-messages">
-      <button
-        type="button" onClick={() => setOpen(o => !o)} aria-expanded={open}
-        className="w-full flex items-center gap-3 px-3.5 py-3 text-left border-none cursor-pointer bg-transparent"
-      >
-        <span className="w-7 h-7 rounded-full flex items-center justify-center text-[13px] flex-shrink-0"
-          style={{ background: 'var(--canvas)', boxShadow: 'var(--neu-sm)' }}>💬</span>
-        <span className="flex-1 text-[0.86rem] text-ink font-medium truncate">Bank message detection</span>
-        <span className="text-[12px] text-ink-dim whitespace-nowrap">{on ? 'On' : 'Off'}</span>
-        <span className="text-ink-dim text-lg leading-none flex-shrink-0" aria-hidden
-          style={{ transform: open ? 'rotate(90deg)' : 'none', transition: 'transform .15s ease' }}>›</span>
-      </button>
-
-      {open && (
-        <div className="px-3.5 pb-3.5 text-[0.8rem] text-ink-mid leading-relaxed space-y-3">
+    <OverlayRow id="bank-messages" icon={<MessageSquareText size={14} aria-hidden />} label="Bank message detection"
+      value={on ? 'On' : 'Off'} open={open} onToggle={() => setOpen(o => !o)}>
           <p>
             Vyact can look at new text messages that read like a bank or card alert — a payment, a purchase, a deposit —
             and ask whether to add each one as a transaction.
@@ -90,8 +79,6 @@ export default function SmsDetectionCard() {
               <span style={{ color: 'var(--warn-text)' }}>Notifications are off for Vyact, so prompts cannot appear.</span>
             )}
           </div>
-        </div>
-      )}
-    </div>
+    </OverlayRow>
   );
 }

@@ -12,6 +12,10 @@ on:
         description: 'Add bank-message detection (declares RECEIVE_SMS) and publish vyact-sideload-sms.apk. Not for Play until the SMS Permissions Declaration is approved.'
         type: boolean
         default: false
+      ab_qa:
+        description: 'A/B tester build: Settings > About > Experiments shows live Remote Config values, forces variants and logs events; tags users build_variant=qa. App Distribution only, never Play.'
+        type: boolean
+        default: false
   pull_request:
     paths:
       - 'native/**'
@@ -21,6 +25,12 @@ on:
       - 'android-version.json'
       - 'scripts/check-overlay-registered.mjs'
       - 'scripts/patch-android-manifest.mjs'
+      - 'scripts/patch-android-manifest.test.mjs'
+      - 'scripts/install-capacitor.mjs'
+      - 'scripts/install-capacitor.test.mjs'
+      - 'scripts/setup-firebase-ab.mjs'
+      - 'scripts/setup-firebase-ab.test.mjs'
+      - 'src/lib/experiments.ts'
       - 'scripts/inject-android-native.mjs'
       - 'scripts/setup-native-push.mjs'
       - 'scripts/setup-native-push.test.mjs'
@@ -34,6 +44,7 @@ on:
       - 'scripts/tap-label.sh'
       - 'scripts/ui-find.mjs'
       - 'scripts/responsive-audit.sh'
+      - 'scripts/motion-capture.sh'
       - '.github/workflows/android-apk.yml'
 
 # A newer push to the same pull request (or a second run on the same branch) replaces a build still running.
@@ -81,13 +92,13 @@ jobs:
         env:
           GOOGLE_SERVICES_JSON_BASE64: ${{ secrets.GOOGLE_SERVICES_JSON_BASE64 }}
         run: |
-          npm install @capacitor/core@latest @capacitor/android@latest @capacitor/app@latest @capacitor/browser@latest @capacitor/splash-screen@latest @capacitor/local-notifications@latest @capacitor/preferences@latest
+          node scripts/install-capacitor.mjs   # exact versions: android-toolchain.json "capacitor"
           # Lock-screen notifications (upstream v10.127.0): the push plugin ships only with Firebase's config
           # (scripts/setup-native-push.mjs); without it register() could crash the app.
-          if [ -n "$GOOGLE_SERVICES_JSON_BASE64" ]; then npm install @capacitor/push-notifications@latest; fi
-          npm install -D @capacitor/cli@latest
 
       - name: Build web bundle (Vite -> dist/)
+        env:
+          VITE_AB_QA: ${{ inputs.ab_qa && '1' || '' }}
         run: npm run build
 
       - name: Set up JDK 21
@@ -113,8 +124,10 @@ jobs:
       - name: Sync web assets into native project
         run: npx cap sync android
 
-      - name: Patch AndroidManifest for OAuth deep link
-        run: node scripts/patch-android-manifest.mjs
+      - name: Patch AndroidManifest (deep links, Share to Vyact, predictive back)
+        run: |
+          node --test scripts/patch-android-manifest.test.mjs
+          node scripts/patch-android-manifest.mjs
 
       - name: Inject native widgets (providers + layouts + manifest)
         run: node scripts/inject-android-native.mjs
@@ -133,6 +146,13 @@ jobs:
         run: |
           node --test scripts/setup-crashlytics.test.mjs
           node scripts/setup-crashlytics.mjs
+
+      # A/B testing (owner, 16 Dec 2026): Firebase Remote Config + Analytics, every ad default off, AD_ID stripped.
+      # Only in a build with Firebase config (install-capacitor.mjs adds the plugins only then).
+      - name: A/B testing (Firebase Remote Config + Analytics)
+        run: |
+          node --test scripts/install-capacitor.test.mjs scripts/setup-firebase-ab.test.mjs
+          node scripts/setup-firebase-ab.mjs
 
       # Only when dispatched with sms_enabled. Pull-request builds and the Play bundle contain no SMS code.
       - name: Add bank-message detection (SMS build)
@@ -156,6 +176,10 @@ jobs:
           if [ "${{ inputs.sms_enabled }}" = "true" ]; then
             cp android/app/build/outputs/apk/debug/app-debug.apk vyact-sideload-sms.apk
             bash scripts/ci-release.sh put vyact-sideload-sms.apk
+          fi
+          if [ "${{ inputs.ab_qa }}" = "true" ]; then
+            cp android/app/build/outputs/apk/debug/app-debug.apk vyact-tester-ab.apk
+            bash scripts/ci-release.sh put vyact-tester-ab.apk
           fi
 
       - name: Upload APK artifact
@@ -260,8 +284,7 @@ jobs:
 
       - name: Install Capacitor + plugins
         run: |
-          npm install @capacitor/core@latest @capacitor/android@latest @capacitor/app@latest @capacitor/browser@latest @capacitor/splash-screen@latest @capacitor/local-notifications@latest @capacitor/preferences@latest
-          npm install -D @capacitor/cli@latest
+          node scripts/install-capacitor.mjs   # exact versions: android-toolchain.json "capacitor"
 
       - name: Build web bundle (LOCAL-ONLY — boots to dashboard)
         run: npx vite build --mode test
@@ -346,11 +369,12 @@ jobs:
             adb exec-out screencap -p > ui-drawer.png
             bash scripts/sms-emulator-test.sh || touch sms-failed.flag
             bash scripts/responsive-audit.sh || true
+            bash scripts/motion-capture.sh || true
             test ! -f sms-failed.flag
 
       - name: Publish UI screenshots
         if: always()
-        run: bash scripts/ci-release.sh put ui-launch.png ui-dashboard.png ui-notifications.png ui-drawer.png ui-dump.xml ui-logcat.txt widget-prefs.xml sms-shade.png sms-form.png sms-form.xml sms-logcat.txt audit-*.png
+        run: bash scripts/ci-release.sh put ui-launch.png ui-dashboard.png ui-notifications.png ui-drawer.png ui-dump.xml ui-logcat.txt widget-prefs.xml sms-shade.png sms-form.png sms-form.xml sms-logcat.txt audit-*.png $(ls motion-*.png motion-*.mp4 2>/dev/null)
 
       - name: Upload UI screenshots
         if: always()

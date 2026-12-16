@@ -37,6 +37,7 @@ import PipTranscriptToggle from '../components/chat/PipTranscriptToggle';
 import { SettingsShape, type SectionLink } from '../components/layout/PageShapes';
 import CrashReportsCard from '../components/settings/CrashReportsCard'; // ANDROID-OVERLAY — renders nothing outside the Android app
 import SmsDetectionCard from '../components/settings/SmsDetectionCard'; // ANDROID-OVERLAY — renders nothing outside the SMS sideload build
+import ExperimentsCard from '../components/settings/ExperimentsCard'; // ANDROID-OVERLAY — Firebase A/B tester panel, tester build only
 
 // v10.148.0 (design audit M7) — the themes by what they are, not their design-system names (Nocturne, Mist).
 const THEMES: { key: Theme; label: string; desc: string }[] = [
@@ -817,6 +818,7 @@ export default function Settings() {
             </div>
           </SettingRow>
           <CrashReportsCard /> {/* ANDROID-OVERLAY */}
+          <ExperimentsCard /> {/* ANDROID-OVERLAY */}
           <SettingRow icon={<FileText size={14} aria-hidden />} label="Legal & policies"
             open={openRow === 'legal'} onToggle={() => toggleRow('legal')}>
             <div className="px-3.5 pb-3 grid sm:grid-cols-3 gap-3">
