@@ -40,26 +40,39 @@ record() {
 }
 
 tap() { bash scripts/tap-label.sh "$@" >/dev/null 2>&1; }
+# Find a label's coordinates BEFORE recording: a uiautomator dump takes 2-4 s, longer than a clip, so tapping by label
+# inside the clip landed after it ended (run 49798416692's clips were all still). xy <label> [fallback] -> "x y".
+xy() {
+  adb shell uiautomator dump /sdcard/mc.xml >/dev/null 2>&1; adb pull /sdcard/mc.xml mc.xml >/dev/null 2>&1
+  local c; c=$(node scripts/ui-find.mjs mc.xml "$1" 2>/dev/null); [ -z "$c" ] && [ -n "$2" ] && c=$(node scripts/ui-find.mjs mc.xml "$2" 2>/dev/null)
+  echo "$c"
+}
+tapxy() { [ -n "$1" ] && adb shell input tap $1; }
 
 # 1. Bottom tabs: Track -> Plan (a section change: crossfade between tabs).
 open_route dashboard
-record tabs 3 tap "Plan"
+P=$(xy "Plan"); echo "motion-capture: Plan at ${P:-?}"
+record tabs 3 tapxy "$P"
 
 # 2. Sub-tabs inside a section: Budgets -> Recurring (the selected tab slides, the page crossfades).
 open_route budgets
-record subtabs 3 tap "Recurring"
+P=$(xy "Recurring"); echo "motion-capture: Recurring at ${P:-?}"
+record subtabs 3 tapxy "$P"
 
 # 3. A form route: open "Add budget" from the header, then Back (the page slides in, then out).
 open_route budgets
-record form 4 bash -c 'bash scripts/tap-label.sh "Budget" "Add budget" >/dev/null 2>&1; sleep 1.6; adb shell input keyevent 4'
+P=$(xy "Add budget" "Budget"); echo "motion-capture: Add budget at ${P:-?}"
+record form 4 bash -c "adb shell input tap $P; sleep 1.6; adb shell input keyevent 4"
 
 # 4. A sheet: the notification sheet comes up from the bottom, then is dragged down to close.
 open_route dashboard
-record sheet 4 bash -c 'bash scripts/tap-label.sh "Notifications" "notifications" >/dev/null 2>&1; sleep 1.4; adb shell input swipe 412 700 412 1550 250'
+P=$(xy "Notifications" "notifications"); echo "motion-capture: Notifications at ${P:-?}"
+record sheet 4 bash -c "adb shell input tap $P; sleep 1.4; adb shell input swipe 412 700 412 1550 250"
 
 # 5. Pip: the Ask tab opens Pip's panel.
 open_route dashboard
-record ask 3 tap "Ask"
+P=$(xy "Ask"); echo "motion-capture: Ask at ${P:-?}"
+record ask 3 tapxy "$P"
 
 adb shell input keyevent 4
 sleep 1

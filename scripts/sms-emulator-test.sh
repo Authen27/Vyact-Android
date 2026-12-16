@@ -18,6 +18,14 @@ ok()   { echo "SMS-TEST PASS: $1"; }
 fail() { echo "SMS-TEST FAIL: $1"; fails=$((fails+1)); }
 notifs() { adb shell dumpsys notification --noredact; }
 count() { notifs | grep -c "$1"; }          # occurrences of a string in the notification dump
+# Since 0.7 the app's own alerts post (the exact-alarm screen no longer blocks them). Android groups an app's
+# notifications, and a tap on a collapsed group opens the group, not the bank-message prompt (run 49798416692 landed
+# on the dashboard). Each step starts from an empty shade so its prompt stands alone, actions showing.
+clear_shade() {
+  adb shell cmd statusbar expand-notifications; sleep 2
+  bash scripts/tap-label.sh "Clear all" >/dev/null 2>&1 || true
+  sleep 1; adb shell cmd statusbar collapse; sleep 1
+}
 
 # 1 — switch detection on. The app process is killed first (not force-stopped: a stopped app gets no
 # broadcasts) so the receiver's fresh process reads the file instead of a cached preference.
@@ -33,6 +41,7 @@ echo "--- prefs file the receiver will read:"
 adb shell run-as $PKG cat shared_prefs/vyact_sms.xml
 adb shell dumpsys package $PKG | grep -iE "SmsReceiver|SMS_RECEIVED" | head -5
 adb logcat -c
+clear_shade
 
 # 2 — a bank-style message raises the notification
 adb emu sms send 227898 'Chase: You spent $12.50 at STARBUCKS on 10/17 with card ending 1234.'
@@ -55,17 +64,26 @@ after=$(count "pkg=$PKG")
 adb shell cmd statusbar expand-notifications
 sleep 2
 adb exec-out screencap -p > sms-shade.png
-if bash scripts/tap-label.sh "Spent USD 12.50"; then
-  # Poll for the pre-filled form instead of waiting a fixed time: on a fresh CI emulator the system
-  # applies late theme/overlay changes a few seconds after boot, and a process killed by that (it
-  # happened ~6 s after the tap, with no crash in the app's own log) never gets its form dumped.
+# Poll for the pre-filled form instead of waiting a fixed time: on a fresh CI emulator the system applies late
+# theme/overlay changes a few seconds after boot, and a process killed by that (it happened ~6 s after the tap, with
+# no crash in the app's own log) never gets its form dumped.
+wait_for_form() {
   rm -f sms-form.xml
   for i in 1 2 3 4 5 6 7 8; do
     sleep 1
     adb shell uiautomator dump /sdcard/sms-form.xml >/dev/null 2>&1
     adb pull /sdcard/sms-form.xml sms-form.xml >/dev/null 2>&1
-    grep -q "STARBUCKS" sms-form.xml 2>/dev/null && break
+    grep -q "STARBUCKS" sms-form.xml 2>/dev/null && grep -qv "Spent USD 12.50 at STARBUCKS?" sms-form.xml && return 0
   done
+  return 1
+}
+if bash scripts/tap-label.sh "Spent USD 12.50"; then
+  # Since 0.7 the app's own alerts post (the exact-alarm screen no longer blocks them), so Android may group them with
+  # this prompt; a tap on a collapsed group only expands it. Still in the shade after the first tap: tap the prompt again.
+  if ! wait_for_form && grep -q "Spent USD 12.50" sms-form.xml 2>/dev/null; then
+    echo "SMS-TEST NOTE: the first tap expanded the notification group; tapping the prompt itself"
+    bash scripts/tap-label.sh "Spent USD 12.50" >/dev/null 2>&1 && wait_for_form
+  fi
   adb exec-out screencap -p > sms-form.png
   if grep -q "STARBUCKS" sms-form.xml 2>/dev/null; then
     ok "form opened with the merchant pre-filled"
@@ -88,6 +106,7 @@ fi
 # 5 — a differently worded message (no currency, "debited by", "trf to") is read too; Ignore dismisses and forgets
 adb shell input keyevent 3
 sleep 1
+clear_shade
 adb emu sms send 227898 'Acct XX1234 debited by 7.25 on 17-10 trf to BLUE BOTTLE'
 sleep 6
 [ "$(count 'Spent 7.25 at BLUE BOTTLE')" -ge 1 ] && ok "second SMS raised a notification" || fail "second SMS raised nothing"
