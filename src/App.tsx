@@ -17,6 +17,7 @@ import UpdateBanner from './components/layout/UpdateBanner';
 import InstallBanner from './components/layout/InstallBanner';
 import DemoBanner, { IS_DEMO } from './components/layout/DemoBanner';
 import { isNative } from './lib/native'; // ANDROID-OVERLAY
+import NativeNavBridge from './components/layout/NativeNavBridge'; // ANDROID-OVERLAY
 import HistoryRestoration from './components/layout/HistoryRestoration';
 import { bindAppNavigate } from './lib/appNavigation';
 import { isFormRoute } from './lib/formRoutes';
@@ -282,6 +283,8 @@ function AppShell() {
     return (
       <Suspense fallback={<div className="min-h-[100dvh]" style={{ background: 'var(--canvas)' }} />}>
         <FormPages />
+        {/* ANDROID-OVERLAY — forms render outside Layout, so deep links need their own bridge here */}
+        {isNative() && <NativeNavBridge />}
       </Suspense>
     );
   }

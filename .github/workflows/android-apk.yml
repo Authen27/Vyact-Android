@@ -243,6 +243,7 @@ jobs:
             adb exec-out screencap -p > smoke-screenshot.png
             adb logcat -d > logcat.txt
             adb shell pidof com.vyact.app || { echo "FAIL: app process not running (crashed on launch)"; tail -n 150 logcat.txt; exit 1; }
+            bash scripts/assert-app-in-front.sh
             if grep -Eq "FATAL EXCEPTION|FATAL SIGNAL|AndroidRuntime: FATAL" logcat.txt; then echo "FAIL: fatal native crash"; tail -n 150 logcat.txt; exit 1; fi
             if grep -Eq "Unable to open asset URL: https://localhost/assets/" logcat.txt; then echo "FAIL: app bundle asset failed to load (white-screen)"; tail -n 80 logcat.txt; exit 1; fi
             if grep -Eq "js\.error|Uncaught Error" logcat.txt; then echo "FAIL: uncaught JS error during boot (app likely blank)"; grep -E "Uncaught|js\.error|Capacitor/Console" logcat.txt | tail -n 30; exit 1; fi
@@ -335,6 +336,11 @@ jobs:
           sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup /usr/local/share/boost || true
           df -h / | tail -1
 
+      # motion-capture.sh turns each screen recording into a contact sheet with ffmpeg, which the runner image lacks.
+      - name: Install ffmpeg (motion contact sheets)
+        continue-on-error: true
+        run: sudo apt-get install -y -qq --no-install-recommends ffmpeg >/dev/null || { sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends ffmpeg >/dev/null; }; ffmpeg -version | head -1
+
       - name: Boot emulator + screenshot app chrome
         uses: reactivecircus/android-emulator-runner@v2
         env:
@@ -359,6 +365,7 @@ jobs:
             adb exec-out screencap -p > ui-dashboard.png
             adb logcat -d > ui-logcat.txt
             adb shell pidof com.vyact.app || echo "NOTE: app process is not running after launch"
+            bash scripts/assert-app-in-front.sh || touch front-failed.flag
             adb shell run-as com.vyact.app cat /data/data/com.vyact.app/shared_prefs/CapacitorStorage.xml > widget-prefs.xml 2>/dev/null || true
             adb shell cmd statusbar expand-notifications || true
             sleep 2
@@ -371,10 +378,11 @@ jobs:
             bash scripts/responsive-audit.sh || true
             bash scripts/motion-capture.sh || true
             test ! -f sms-failed.flag
+            test ! -f front-failed.flag
 
       - name: Publish UI screenshots
         if: always()
-        run: bash scripts/ci-release.sh put ui-launch.png ui-dashboard.png ui-notifications.png ui-drawer.png ui-dump.xml ui-logcat.txt widget-prefs.xml sms-shade.png sms-form.png sms-form.xml sms-logcat.txt audit-*.png $(ls motion-*.png motion-*.mp4 2>/dev/null)
+        run: bash scripts/ci-release.sh put ui-launch.png ui-dashboard.png ui-notifications.png ui-drawer.png ui-dump.xml ui-logcat.txt widget-prefs.xml sms-shade.png sms-form.png sms-form.xml sms-logcat.txt audit-*.png $(ls motion-*.png motion-*.mp4 back-*.png not-in-front.png 2>/dev/null)
 
       - name: Upload UI screenshots
         if: always()

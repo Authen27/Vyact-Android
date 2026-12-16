@@ -79,6 +79,10 @@
     "src/lib/native.ts",
     "src/lib/nativeFetch.ts",
     "src/lib/sms/",
-    "src/lib/widgets.ts"
+    "src/lib/widgets.ts",
+    "src/lib/nativeBack.ts",
+    "src/lib/__tests__/nativeBack.test.ts",
+    "src/components/layout/NativeBackHandler.tsx",
+    "scripts/assert-app-in-front.sh"
   ]
 }

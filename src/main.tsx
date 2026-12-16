@@ -9,6 +9,7 @@ import { ErrorBoundary } from './components/ui/ErrorBoundary';
 import { registerPwa, forceReloadForUpdate } from './lib/pwa';
 import { shouldReloadForChunk, sessionStore } from './lib/chunkRecovery';
 import { initNativeShell, isNative } from './lib/native'; // ANDROID-OVERLAY
+import NativeBackHandler from './components/layout/NativeBackHandler'; // ANDROID-OVERLAY
 import { startErrorReporting } from './lib/errorReport';
 import { feedbackWidgetAllowed, isNativeApp } from './lib/feedbackWidget';
 import './index.css';
@@ -80,6 +81,8 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>
     <ErrorBoundary>
       <BrowserRouter>
+        {/* ANDROID-OVERLAY — hardware Back / back gesture: close the top layer, step back, leave from Home */}
+        {isNative() && <NativeBackHandler />}
         <App />
         {/* ANDROID-OVERLAY — Vercel Speed Insights loads /_vercel/speed-insights/script.js, which only
             exists on Vercel; in the app that path falls back to index.html and fails to parse. */}

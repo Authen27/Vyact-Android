@@ -277,6 +277,7 @@ jobs:
             adb exec-out screencap -p > r8-smoke-screenshot.png
             adb logcat -d > r8-logcat.txt
             adb shell pidof com.vyact.app || { echo "FAIL: R8 build crashed/didn't start"; tail -n 150 r8-logcat.txt; exit 1; }
+            bash scripts/assert-app-in-front.sh
             if grep -Eq "FATAL EXCEPTION|FATAL SIGNAL|AndroidRuntime: FATAL" r8-logcat.txt; then echo "FAIL: fatal native crash in R8 build"; tail -n 150 r8-logcat.txt; exit 1; fi
             if grep -Eq "Unable to open asset URL: https://localhost/assets/" r8-logcat.txt; then echo "FAIL: app bundle assets failed to load"; exit 1; fi
             if grep -Eq "js\.error|Uncaught Error" r8-logcat.txt; then echo "FAIL: uncaught JS error in R8 build"; grep -E "Uncaught|js\.error" r8-logcat.txt | tail -n 30; exit 1; fi

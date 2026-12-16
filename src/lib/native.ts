@@ -226,6 +226,10 @@ export async function fireNativeNotifications(notifs: FireNotif[]): Promise<void
         title: n.title,
         body: n.body,
         iconColor: '#E26D5C', // brand coral accent on the status-bar icon
+        // 0.7 — local-notifications 8.3 defaults to an exact alarm and, without that permission, opens Android's
+        // "Alarms & reminders" settings on every schedule() (run 49746920343 launched straight into it). These alerts
+        // show now, not at a set time, so they never need an exact alarm.
+        isExactNotification: false,
         extra: {
           route: n.deepLink?.startsWith('/') ? n.deepLink : (ROUTE_BY_NOTIF_TYPE[n.type] ?? '/dashboard'),
           notifId: n.id,

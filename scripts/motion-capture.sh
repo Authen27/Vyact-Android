@@ -8,9 +8,16 @@
 set +e
 
 PKG=com.vyact.app
+# The emulator boots with animations off (disable-animations), and a WebView reads that as "reduce motion", so every
+# transition would be its reduced-motion fade. Turn them back on and relaunch so the clips show the real motion.
+adb shell settings put global window_animation_scale 1
+adb shell settings put global transition_animation_scale 1
+adb shell settings put global animator_duration_scale 1
 adb shell wm size 824x1648
 adb shell wm density 320
-sleep 2
+adb shell am force-stop "$PKG"
+adb shell monkey -p "$PKG" -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1
+sleep 10
 
 open_route() { adb shell am start -W -a android.intent.action.VIEW -d "vyact://open/$1" "$PKG" >/dev/null 2>&1; sleep 3; }
 
@@ -55,5 +62,29 @@ open_route dashboard
 record ask 3 tap "Ask"
 
 adb shell input keyevent 4
+sleep 1
+
+# 6. Back (fork 0.7, NativeBackHandler): close the sheet on top, close a form, then leave the app from Home.
+front() { adb shell dumpsys activity activities 2>/dev/null | grep -m1 -E "topResumedActivity|mResumedActivity"; }
+in_app() { front | grep -q "$PKG"; }
+check() { if "$2"; then echo "BACK-TEST PASS: $1"; else echo "BACK-TEST FAIL: $1 ($(front))"; fi; }
+not_in_app() { ! in_app; }
+open_route dashboard
+tap "Notifications" "notifications"; sleep 1.5
+adb exec-out screencap -p > back-1-sheet-open.png
+adb shell input keyevent 4; sleep 1.5
+adb exec-out screencap -p > back-2-sheet-closed.png
+check "Back with a sheet open stays in the app" in_app
+open_route budgets
+tap "Add budget" "Budget"; sleep 2
+adb exec-out screencap -p > back-3-form-open.png
+adb shell input keyevent 4; sleep 2
+adb exec-out screencap -p > back-4-form-closed.png
+check "Back on a form closes the form and stays in the app" in_app
+open_route dashboard
+record back 4 bash -c 'adb shell input keyevent 4'
+sleep 1
+check "Back on Home with nothing open leaves the app" not_in_app
+
 ls -1 motion-*.png 2>/dev/null | sed 's/^/motion-capture: wrote /'
 exit 0
