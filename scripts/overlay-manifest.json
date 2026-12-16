@@ -12,7 +12,8 @@
     "src/components/layout/MobileHeader.tsx",
     "src/components/layout/TopBar.tsx",
     "src/components/layout/SubNav.tsx",
-    "src/store/slices/notifySlice.ts"
+    "src/store/slices/notifySlice.ts",
+    "src/pages/Settings.tsx"
   ],
   "additive": [
     ".github/workflows/android-apk.yml",
@@ -40,6 +41,7 @@
     "scripts/inject-android-native.mjs",
     "scripts/overlay-manifest.json",
     "scripts/patch-android-manifest.mjs",
+    "scripts/patch-android-sms.mjs",
     "scripts/patch-build-gradle.mjs",
     "scripts/pip-native-probe.mjs",
     "scripts/responsive-audit.sh",
@@ -48,19 +50,24 @@
     "scripts/setup-crashlytics.mjs",
     "scripts/setup-crashlytics.test.mjs",
     "scripts/setup-native-push.test.mjs",
+    "scripts/sms-emulator-test.sh",
     "scripts/sync-from-upstream.mjs",
     "scripts/tap-label.sh",
     "scripts/ui-find.mjs",
     "scripts/verify-android-r8.mjs",
     "src/android-overlay.css",
     "src/components/layout/NativeNavBridge.tsx",
+    "src/components/layout/SmsPromptBridge.tsx",
     "src/components/layout/WidgetSync.tsx",
     "src/components/settings/CrashReportsCard.tsx",
+    "src/components/settings/SmsDetectionCard.tsx",
     "src/lib/__tests__/crashReporting.test.ts",
     "src/lib/__tests__/nativeServerPush.test.ts",
+    "src/lib/__tests__/smsParser.test.ts",
     "src/lib/crashReporting.ts",
     "src/lib/native.ts",
     "src/lib/nativeFetch.ts",
+    "src/lib/sms/",
     "src/lib/widgets.ts"
   ]
 }

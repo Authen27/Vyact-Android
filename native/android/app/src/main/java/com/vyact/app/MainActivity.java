@@ -11,12 +11,15 @@ public class MainActivity extends BridgeActivity {
   public void onCreate(Bundle savedInstanceState) {
     registerPlugin(WidgetBridgePlugin.class);
     registerOptionalPlugin("com.vyact.app.CrashReportingBridgePlugin");
+    registerOptionalPlugin("com.vyact.app.SmsBridgePlugin");
     super.onCreate(savedInstanceState);
   }
 
-  // The crash-report switch exists only in builds that carry Firebase's config (scripts/setup-crashlytics.mjs
-  // copies its source in, because it imports the Crashlytics SDK). Looking it up by name keeps every other build
-  // free of any reference to it, rather than relying on a flag to switch it off.
+  // Optional plugins are looked up by name, so a build without them carries no reference to them:
+  //  - the crash-report switch exists only in builds with Firebase's config (scripts/setup-crashlytics.mjs copies
+  //    its source in, because it imports the Crashlytics SDK);
+  //  - the bank-message plugin exists only in the SMS build (scripts/patch-android-sms.mjs copies its sources in),
+  //    so the Play bundle never references it.
   private void registerOptionalPlugin(String className) {
     try {
       registerPlugin(Class.forName(className).asSubclass(Plugin.class));
