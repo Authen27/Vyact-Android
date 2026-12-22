@@ -22,9 +22,9 @@ const config: CapacitorConfig = {
   },
 
   plugins: {
-    // Branded launch splash (pip on the Nocturne canvas). The generated splash
+    // Branded launch splash (the Vyact mark on the Nocturne canvas; it draws itself on Android 12+). The generated splash
     // images come from @capacitor/assets; this controls how it's shown. The
-    // in-HTML pip loader (index.html) covers the brief handoff to React.
+    // in-HTML loader (index.html) covers the brief handoff to React.
     SplashScreen: {
       launchShowDuration: 900,
       launchAutoHide: true,
