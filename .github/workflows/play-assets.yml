@@ -26,8 +26,8 @@ jobs:
       - run: npm ci
       - name: Install Capacitor + plugins
         run: |
-          npm install @capacitor/core@latest @capacitor/android@latest @capacitor/app@latest @capacitor/browser@latest @capacitor/splash-screen@latest @capacitor/local-notifications@latest @capacitor/preferences@latest
-          npm install -D @capacitor/cli@latest
+          npm install @capacitor/core@8 @capacitor/android@8 @capacitor/app@8 @capacitor/browser@8 @capacitor/splash-screen@8 @capacitor/local-notifications@8 @capacitor/preferences@8
+          npm install -D @capacitor/cli@8
 
       - name: Build web bundle (local-only -> boots to dashboard, no login)
         run: npx vite build --mode test

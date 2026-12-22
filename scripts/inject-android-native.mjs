@@ -33,8 +33,10 @@ if (existsSync(STYLES)) {
       .replace('<item name="android:background">@null</item>',
         '<item name="android:background">@null</item>\n        <item name="android:windowBackground">@color/vyact_canvas</item>')
       .replace('<item name="android:background">@drawable/splash</item>',
-        '<item name="android:background">@drawable/splash</item>\n        <item name="windowSplashScreenBackground">@color/vyact_canvas</item>');
-    if (!styles.includes('windowSplashScreenBackground') || !styles.includes('android:windowBackground')) {
+        '<item name="android:background">@drawable/splash</item>\n        <item name="windowSplashScreenBackground">@color/vyact_canvas</item>'
+        // The Vyact mark, drawing itself on Android 12+ (res/drawable-v31), still before that.
+        + '\n        <item name="windowSplashScreenAnimatedIcon">@drawable/vyact_splash_icon</item>\n        <item name="windowSplashScreenAnimationDuration">800</item>');
+    if (!styles.includes('windowSplashScreenAnimatedIcon') || !styles.includes('android:windowBackground')) {
       console.error('FAIL: styles.xml no longer matches the template this patch expects — update step 4.');
       process.exit(1);
     }
