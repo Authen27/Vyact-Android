@@ -1,4 +1,6 @@
-import { useRef, type ReactNode, type KeyboardEvent } from 'react';
+import { useId, useRef, type ReactNode, type KeyboardEvent } from 'react';
+import { motion } from 'framer-motion';
+import { spring } from '../../lib/motion';
 
 // Aurora 4.0 X5 — the ONE segmented switch for views and filters: a sunken track, and the
 // active option gets the accent tint and inset. It replaced four look-alikes (the neu rail on
@@ -28,6 +30,9 @@ interface Props<Value extends string> {
 
 export default function SegRail<Value extends string>({ label, value, options, onChange, fill, className = '' }: Props<Value>) {
   const ref = useRef<HTMLDivElement>(null);
+  // v10.148.0 (motion spec B) — the selected pill SLIDES to the new option (shared layout, house spring) instead
+  // of jumping; with reduced motion it jumps (MotionConfig reducedMotion="user").
+  const pillId = useId();
 
   // Roving focus: Left/Right step through the options, Home/End jump to the ends.
   const onKeyDown = (event: KeyboardEvent<HTMLButtonElement>) => {
@@ -44,7 +49,7 @@ export default function SegRail<Value extends string>({ label, value, options, o
   };
 
   return (
-    <div ref={ref} role="tablist" aria-label={label} className={`seg-rail ${fill ? 'flex w-full' : ''} ${className}`}>
+    <div ref={ref} role="tablist" aria-label={label} data-pill="" className={`seg-rail ${fill ? 'flex w-full' : ''} ${className}`}>
       {options.map(option => {
         const selected = option.value === value;
         return (
@@ -58,9 +63,10 @@ export default function SegRail<Value extends string>({ label, value, options, o
             tabIndex={selected ? 0 : -1}
             onClick={() => onChange(option.value)}
             onKeyDown={onKeyDown}
-            className={`seg-option ${fill ? 'flex-1' : ''}`}
+            className={`seg-option relative ${fill ? 'flex-1' : ''}`}
           >
-            {option.label}
+            {selected && <motion.span aria-hidden layoutId={pillId} className="seg-pill" transition={spring} />}
+            <span className="relative z-[1]">{option.label}</span>
           </button>
         );
       })}

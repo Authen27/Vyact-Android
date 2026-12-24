@@ -68,10 +68,13 @@ describe('one spending baseline (Track E, E4; owner E-5)', () => {
     const b = spendBaseline(LEDGER, { baseCurrency: 'INR', rates, now: NOW });
     expect(b.months).toEqual(['2026-06', '2026-08', '2026-09']);
     expect(b.partialMonthOnly).toBe(false);
-    // Jun 5,000 + Aug 16,000 + Sep 28,000 (the loan payment in full, Track E) = 49,000 / 3.
-    expect(b.averageMonthly).toBe(16_333.33);
+    // v10.153.0: Jun 5,000 + Aug 16,000 + Sep 19,000 (the loan's interest only; the principal is saved) = 40,000 / 3.
+    expect(b.averageMonthly).toBe(13_333.33);
+    // The runway's outflow adds the full loan payment back: + 9,000 / 3.
+    expect(b.averageCommitted).toBe(16_333.33);
     // Essential = need only: the want (shopping) and the UNMAPPED category are not essential.
-    expect(b.averageEssential).toBe(14_333.33);
+    expect(b.averageEssential).toBe(11_333.33);
+    expect(b.averageEssentialCommitted).toBe(14_333.33);
     expect(b.averageDiscretionary).toBe(2_000);
     // spendBasis (Pip, Net Worth) is the same baseline, and names its months.
     const basis = spendBasis(LEDGER, 'INR', rates);
@@ -81,8 +84,9 @@ describe('one spending baseline (Track E, E4; owner E-5)', () => {
   it('TE4-002 · the LIVE map applies: a database row overrides the built-in need/want default', () => {
     expect(LIVE.travel).toBe('want');
     expect(LIVE.groceries).toBe('need');                                     // the defaults stay under it
-    expect(spendBaseline(LEDGER, { classifications: LIVE, baseCurrency: 'INR', rates, now: NOW }).averageEssential).toBe(12_333.33);
-    expect(ctxWith(LIVE).summary.spendBasis.averageEssential).toBe(12_333.33);
+    expect(spendBaseline(LEDGER, { classifications: LIVE, baseCurrency: 'INR', rates, now: NOW }).averageEssential).toBe(9_333.33);
+    expect(ctxWith(LIVE).summary.spendBasis.averageEssential).toBe(9_333.33);
+    expect(ctxWith(LIVE).summary.spendBasis.averageEssentialCommitted).toBe(12_333.33);
     // Rows that are not need/want are ignored; no rows = the built-in map.
     expect(classificationMap([{ category: 'groceries', classification: 'maybe' }]).groceries).toBe('need');
     expect(classificationMap(null).travel).toBe('need');
@@ -109,7 +113,8 @@ describe('two labelled figures, one per surface (Track E, E4; owner E-9)', () =>
     const ctx = ctxWith(LIVE);
     const projection = computeNetWorth({ assets: ASSETS, accounts: [], debts: [], transactions: LEDGER }, 'INR', rates);
     // What pages/NetWorth.tsx renders: the usual-spending figure does not depend on the need/want map.
-    const screen = monthsOfCover(projection.liquidAssets, spendBasis(LEDGER, 'INR', rates).averageMonthly);
+    // v10.153.0: spending + full loan payments (owner decision 19 Dec 2026).
+    const screen = monthsOfCover(projection.liquidAssets, spendBasis(LEDGER, 'INR', rates).averageCommitted);
     expect(screen).toBe(12.2);                                                // 200,000 / 16,333.33
     expect(ctx.summary.netWorth.liquidityMonths).toBe(screen);
     expect(facts('interpret.status', ctx).months_of_cover_at_usual_spending).toBe('12.2');
@@ -167,6 +172,6 @@ describe('two labelled figures, one per surface (Track E, E4; owner E-9)', () =>
     expect(loader).toMatch(/classifications: \(classified\.data \?\? \[\]\)/);
     const chat = readFileSync(resolvePath(ROOT, 'react/src/pages/Chat.tsx'), 'utf8');
     expect(chat).toMatch(/const classifications = useCategoryClassifications\(\);/);
-    expect(chat).toMatch(/buildSafeSummary\([^)]*, undefined, classifications\)/);
+    expect(chat).toMatch(/buildSafeSummary\([^)]*, undefined, classifications, recurring\)/);
   });
 });

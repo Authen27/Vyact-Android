@@ -17,6 +17,7 @@
 
 import type { Transaction, Account, ReconciliationEntry, Asset, Liquidity } from '../types';
 import { effectiveAmount } from './calculations';
+import { ledgerDebit, splitReceipts } from './splitMoney';
 import { convert } from './format';
 import type { ExchangeRates } from '../types';
 
@@ -48,7 +49,9 @@ export function creditAccountOf(t: Transaction): string | undefined {
 }
 
 /** R-AGG-4 — an account's current balance. Pure fold over real transactions plus
- *  the D2 reconciliation offset. Excluded-from-reports txns still count (money moved). */
+ *  the D2 reconciliation offset. Excluded-from-reports txns still count (money moved).
+ *  v10.134.0 (Q6): a full-debit split takes the whole bill from the account that paid it, and each repayment comes back
+ *  into the account it was paid into (lib/splitMoney.ts); the server folds the same (account_ledger_balance). */
 export function computeAccountBalance(
   account: Account,
   txns: Transaction[],
@@ -56,12 +59,16 @@ export function computeAccountBalance(
   rates: ExchangeRates,
 ): number {
   let bal = (account.openingBalance ?? 0) + (account.reconciliationOffset ?? 0);
+  // v10.153.0 (owner decision 19 Dec 2026): the opening balance is true on `openingAsOf`; earlier entries are history.
+  const asOf = account.openingAsOf;
   for (const t of txns) {
+    if (asOf && t.date < asOf) continue;
     const amt = effectiveAmount(t, baseCurrency, rates);
     if (t.type === 'income') {
       if (matches(account, creditAccountOf(t))) bal += amt;
     } else if (t.type === 'expense') {
-      if (matches(account, debitAccountOf(t))) bal -= amt;
+      if (matches(account, debitAccountOf(t))) bal -= ledgerDebit(t) ?? amt;
+      for (const r of splitReceipts(t)) if (matches(account, r.accountId)) bal += r.amount;
     } else if (t.type === 'transfer' || t.type === 'investment') {
       if (matches(account, debitAccountOf(t)))  bal -= amt;
       if (matches(account, creditAccountOf(t))) bal += amt;
@@ -128,7 +135,8 @@ export interface LiveAssetRow {
   value: number;
   currency: string;
   liquidity: Liquidity;
-  source: 'account' | 'asset';
+  /** 'split' (v10.134.0, Q6): Owed to you, the others' unpaid shares of full-debit splits. */
+  source: 'account' | 'asset' | 'split';
   account?: Account;
   asset?: Asset;
 }
@@ -197,6 +205,7 @@ export function reconcileAccount(
   computedBalance: number,
   statedValue: number,
   kind: ReconciliationEntry['kind'],
+  opts: { cardInCredit?: boolean } = {},
 ): ReconcileResult {
   // v10.38.1 — A CARD IS STATED AS WHAT YOU OWE, AND A CARD'S BALANCE IS THAT
   // NEGATED (the convention `openingBalanceForCard` and `cardFigures` already use:
@@ -208,8 +217,12 @@ export function reconcileAccount(
   // it was counted as a liquid asset AND its liability floored to zero, overstating
   // net worth by twice the amount. Interpreting the statement for what it is keeps
   // the sign honest at the point of entry rather than compensating downstream.
+  //
+  // v10.133.0 (Track Q5; audit FE-MNY-13): a card can be OVERPAID (the issuer owes you a refund). The statement says
+  // "in credit", and the sheet says so explicitly (`cardInCredit`): the balance is then +stated, outstanding 0 and
+  // liquidity 'short' (computeNetWorth). Never inferred from a sign: a positive number for a card still means owed.
   const target = account.kind === 'credit_card'
-    ? -Math.abs(statedValue)
+    ? (opts.cardInCredit ? Math.abs(statedValue) : -Math.abs(statedValue))
     : statedValue;
   const delta = Math.round((target - computedBalance) * 100) / 100;
   const entry: ReconciliationEntry = {

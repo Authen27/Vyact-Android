@@ -199,7 +199,7 @@ const expenseRules: Rule[] = [
         if (!schedules.length) return { match: false };
         return { match: true, rec: {
           severity: 'info', title: `${schedules.length} repeating expense${schedules.length === 1 ? '' : 's'} to review`,
-          body: 'Check the next due dates and approval settings. A schedule is a future instruction, not proof that its payment has posted.',
+          body: 'Check the next due dates and approval settings. A scheduled bill isn’t paid until it posts.',
           issue: 'recurring-commitments', period: nowMonthKey(), basis: 'Active expense schedules; no assumed monthly total.',
           action: { label: 'Review upcoming bills', route: '/recurring' },
         } };
@@ -235,11 +235,15 @@ const investmentRules: Rule[] = [
       const invested = investments.reduce((s, t) => s + effectiveAmount(t, ctx.baseCurrency, ctx.rates), 0);
       const rate = invested / income;
       if (rate >= 0.10) return { match: false };
+      // v10.148.0 (Android UX audit #15) — not a shortfall for a household that already holds investments: a month
+      // without a contribution is said plainly, and only to a household that has none yet.
+      const holdsInvestments = ctx.assets.some(a => (a.type === 'investment' || a.type === 'retirement') && a.value > 0);
+      if (holdsInvestments) return { match: false };
       return {
         match: true,
         rec: {
           severity: rate < 0.03 ? 'watch' : 'info',
-          title: `You invest ${Math.round(rate * 100)}% of monthly income`,
+          title: invested > 0 ? `You invest ${Math.round(rate * 100)}% of monthly income` : 'No investments this month',
           body: 'This is the share of recorded income directed to investment purchases, not an expense. Review near-term bills, debt and your cash buffer before increasing contributions.',
           action: { label: 'View Net Worth', route: '/networth' },
         },

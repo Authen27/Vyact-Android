@@ -21,7 +21,9 @@ export default defineConfig({
   outputDir: './e2e/.results',
   fullyParallel: true,
   forbidOnly: !!process.env.CI,
-  retries: process.env.CI ? 2 : 0,
+  // One retry, not two (Dec 2026, Actions minutes): a real failure used to run three times
+  // (RPT-FC-001 did, on six PRs in a row), and one retry still absorbs a one-off flake.
+  retries: process.env.CI ? 1 : 0,
   workers: process.env.CI ? 2 : undefined,
   reporter: process.env.CI
     ? [['list'], ['html', { outputFolder: 'playwright-report', open: 'never' }]]

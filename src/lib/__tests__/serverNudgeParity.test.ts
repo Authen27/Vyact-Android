@@ -68,14 +68,14 @@ describe('WhatsApp\'s scheduled nudges say what the bell says (T5c)', () => {
       .map(n => [n.title, n.dedupe_key]);
     expect(bell).toEqual([
       ['Food & Dining at 86% of the September budget', `budget_threshold:${B1}:food_dining:2026-09-01:80`],
-      ['Groceries at 106% of the September budget', `budget_threshold:${B1}:groceries:2026-09-01:100`],
+      ['Groceries is over the September budget', `budget_threshold:${B1}:groceries:2026-09-01:100`],   // v10.148.1 wording
       ['Utilities at 92% of the September budget', `budget_threshold:${B2}:utilities:2026-09-01:80`],
     ]);
 
     const whatsapp = budgetAlerts({ household: HH, today: TODAY, budgets, allocations, txns: transactions, members: MEMBERS });
     expect(whatsapp.map(s => [s.values, s.dedupeKey])).toEqual([
-      [['Food & Dining', '86', '11', '1,400'], `budget:${B1}:food_dining:80`],
-      [['Utilities', '92', '11', '80'], `budget:${B2}:utilities:80`],   // 11 days to the 30th, the month's real end
+      [['Food & Dining', '86', '11', '₹1,400'], `budget:${B1}:food_dining:80`],
+      [['Utilities', '92', '11', '₹80'], `budget:${B2}:utilities:80`],   // 11 days to the 30th, the month's real end
     ]);
     // Every WhatsApp alert is a line the bell raised, at the same percentage.
     for (const s of whatsapp) {

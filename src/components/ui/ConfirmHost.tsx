@@ -70,7 +70,7 @@ export default function ConfirmHost() {
     >
       <form onSubmit={event => { event.preventDefault(); accept(); }} className="ui-pilot">
         {request.lines && request.lines.length > 0 && (
-          <ul className="list-disc pl-5 text-[13.5px] leading-relaxed text-ink-mid space-y-0.5 mb-4">
+          <ul className="list-disc pl-5 text-body leading-relaxed text-ink-mid space-y-0.5 mb-4">
             {request.lines.map(line => <li key={line}>{line}</li>)}
           </ul>
         )}
@@ -84,11 +84,11 @@ export default function ConfirmHost() {
                   style={on ? { boxShadow: 'var(--neu-sm), 0 0 0 2px var(--accent)' } : undefined}>
                   <input type="radio" name="confirm-choice" value={c.value} checked={on} onChange={() => setChoice(c.value)} className="mt-1" />
                   <span>
-                    <span className="block font-semibold text-[14px] text-ink">
+                    <span className="block font-semibold text-body text-ink">
                       {c.label}
-                      {c.recommended && <span className="ml-2 text-[11px] font-medium" style={{ color: 'var(--accent-text)' }}>Recommended</span>}
+                      {c.recommended && <span className="ml-2 text-caption font-medium" style={{ color: 'var(--accent-text)' }}>Recommended</span>}
                     </span>
-                    {c.detail && <span className="block text-[12.5px] text-ink-mid mt-0.5">{c.detail}</span>}
+                    {c.detail && <span className="block text-small text-ink-mid mt-0.5">{c.detail}</span>}
                   </span>
                 </label>
               );
@@ -101,11 +101,11 @@ export default function ConfirmHost() {
             <label htmlFor="confirm-input" className="ui-label block mb-1.5">{request.input.label}</label>
             <input
               id="confirm-input"
-              className={`input field-control w-full ${request.input.code ? 'num text-center text-[18px] tracking-[0.4em]' : ''}`}
+              className={`input field-control w-full ${request.input.code ? 'num text-center text-title tracking-[0.4em]' : ''}`}
               value={value}
-              onChange={event => setValue(request.input?.code ? event.target.value.replace(/\D/g, '').slice(0, 6) : event.target.value)}
+              onChange={event => setValue(request.input?.code ? event.target.value.replace(/\D/g, '').slice(0, 10) : event.target.value)}
               placeholder={request.input.placeholder}
-              maxLength={request.input.code ? 6 : request.input.maxLength}
+              maxLength={request.input.code ? 10 : request.input.maxLength}
               inputMode={request.input.code ? 'numeric' : undefined}
               autoComplete={request.input.code ? 'one-time-code' : 'off'}
               autoFocus
@@ -113,10 +113,10 @@ export default function ConfirmHost() {
           </div>
         )}
 
-        {request.note && <p className="text-[12.5px] text-ink-dim -mt-1 mb-2">{request.note}</p>}
+        {request.note && <p className="text-small text-ink-dim -mt-1 mb-2">{request.note}</p>}
 
         {request.resend && (
-          <p className="text-[12.5px] text-ink-dim">
+          <p className="text-small text-ink-dim">
             Didn&apos;t get it?{' '}
             {resendIn > 0
               ? <>Resend in {Math.floor(resendIn / 60)}:{String(resendIn % 60).padStart(2, '0')}</>

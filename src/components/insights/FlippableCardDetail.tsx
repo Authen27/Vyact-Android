@@ -70,16 +70,16 @@ export default function FlippableCardDetail({ infographicUrl, fallbackVisual, ti
                 className="absolute inset-x-0 top-0 bg-gradient-to-b from-black/75 via-black/30 to-transparent px-5 pt-6 pb-10 transition-opacity duration-500"
                 style={{ opacity: titleVisible ? 1 : 0 }}
               >
-                <span className="font-mono text-[0.58rem] tracking-wider uppercase text-white/70">{meta}</span>
-                <h2 className="display-italic text-xl leading-tight text-white mt-1">{title}</h2>
+                <span className="font-mono text-caption tracking-wider uppercase text-white/70">{meta}</span>
+                <h2 className="display-italic text-title leading-tight text-white mt-1">{title}</h2>
               </div>
             </div>
           ) : (
             <div className="h-full w-full flex flex-col items-center justify-center px-7 text-center bg-gradient-to-b from-coral/10 via-bg to-bg">
               {fallbackVisual}
-              <span className="font-mono text-[0.58rem] tracking-wider uppercase text-ink-dim mt-4">{meta}</span>
-              <h2 className="display-italic text-[1.8rem] leading-tight text-ink max-w-md mt-1">{title}</h2>
-              {teaser && <p className="text-[0.95rem] text-ink-mid mt-3 max-w-sm leading-relaxed">{teaser}</p>}
+              <span className="font-mono text-caption tracking-wider uppercase text-ink-dim mt-4">{meta}</span>
+              <h2 className="display-italic text-display leading-tight text-ink max-w-md mt-1">{title}</h2>
+              {teaser && <p className="text-lead text-ink-mid mt-3 max-w-sm leading-relaxed">{teaser}</p>}
             </div>
           )}
 
@@ -94,7 +94,7 @@ export default function FlippableCardDetail({ infographicUrl, fallbackVisual, ti
                 letterboxing the backdrop can be light OR dark, so the button
                 must be readable on both. */}
             <button onClick={() => setSide('text')} className="btn-secondary inline-flex items-center gap-1.5 shadow-2">
-              <BookOpen size={15} /> Text
+              <BookOpen size={16} /> Text
             </button>
           </div>
         </div>
@@ -102,8 +102,8 @@ export default function FlippableCardDetail({ infographicUrl, fallbackVisual, ti
         {/* Back face — video or text, whichever was chosen. */}
         <div className="absolute inset-0 bg-bg" style={{ backfaceVisibility: 'hidden', transform: 'rotateY(180deg)' }}>
           <button onClick={() => setSide('front')} aria-label="Back to infographic"
-            className="absolute top-4 left-4 z-10 w-10 h-10 rounded-full bg-ink/10 hover:bg-ink/20 text-ink flex items-center justify-center backdrop-blur-sm">
-            <RotateCcw size={18} />
+            className="absolute top-4 left-4 z-10 w-10 h-10 rounded-full bg-ink/10 hover:bg-ink/15 text-ink flex items-center justify-center backdrop-blur-sm">
+            <RotateCcw size={20} />
           </button>
 
           {side === 'video' && embed && (
@@ -118,7 +118,7 @@ export default function FlippableCardDetail({ infographicUrl, fallbackVisual, ti
                 />
               </div>
               {watch && (
-                <a href={watch} target="_blank" rel="noreferrer" className="flex items-center justify-center gap-1.5 py-3 text-[0.8rem] font-medium text-white/80 hover:text-white">
+                <a href={watch} target="_blank" rel="noreferrer" className="flex items-center justify-center gap-1.5 py-3 text-small font-medium text-white/80 hover:text-white">
                   <ExternalLink size={14} /> Open in YouTube
                 </a>
               )}
@@ -127,8 +127,8 @@ export default function FlippableCardDetail({ infographicUrl, fallbackVisual, ti
 
           {side === 'text' && (
             <div className="h-full w-full overflow-y-auto px-6 pt-16 pb-10">
-              <span className="font-mono text-[0.58rem] tracking-wider uppercase text-ink-dim">{meta}</span>
-              <h2 className="display-italic text-2xl leading-tight text-ink mt-1 mb-4">{title}</h2>
+              <span className="font-mono text-caption tracking-wider uppercase text-ink-dim">{meta}</span>
+              <h2 className="display-italic text-headline leading-tight text-ink mt-1 mb-4">{title}</h2>
               {articleBody}
             </div>
           )}

@@ -11,6 +11,7 @@
 //   without updating docs/MEASUREMENT_PLAN.md is a review-block.
 
 import { sha256Hex } from './hash';
+import { forwardEvent } from './experiments'; // ANDROID-OVERLAY — Firebase A/B Testing goals (Android app only)
 
 type GtagFn = (
   command: 'event' | 'config' | 'set',
@@ -68,6 +69,8 @@ export type EventName =
   | 'learn_card_view'
   | 'learn_cta_click'
   | 'landing_cta_click'
+  // v10.152.0 — landing A/B test exposure (GrowthBook reads it from GA4 via BigQuery). Sent by landing.html's boot script.
+  | 'experiment_viewed'
   // v10.108.0 — the landing promo video was started (tapped poster; before the app is up, landing.html sends it).
   | 'landing_video_play'
   | 'pwa_install'
@@ -109,7 +112,8 @@ export interface EventParams {
   step_index?: number;
   topic?: string;
   flag?: string;
-  variant?: 'on' | 'off' | 'control';
+  /** Feature flags (on/off/control), and since v10.152.0 the landing A/B page (a/b). */
+  variant?: 'on' | 'off' | 'control' | 'a' | 'b';
   route?: string;
   count?: number;
   // Onboarding (spec §7)
@@ -166,6 +170,7 @@ export function track(name: EventName, params: EventParams = {}): void {
   } catch {
     // fault-ok: analytics must never break the app
   }
+  forwardEvent(name, params as Record<string, unknown>); // ANDROID-OVERLAY — no-op without the Firebase Analytics plugin
 }
 
 /** Identify the active session without leaking household id. */
@@ -207,6 +212,47 @@ const REF_KEY = 'vy_signup_ref';
 export function rememberSignupRef(ref: string | null): void {
   if (!ref) return;
   try { localStorage.setItem(REF_KEY, ref.slice(0, 80)); } catch { /* fault-ok: device storage is optional (private mode, quota) */ }
+}
+
+const TOUCH_KEY = 'vy_first_touch';
+const UTM_KEYS = ['utm_source', 'utm_medium', 'utm_campaign'] as const;
+
+/** Where a new account came from, saved on the account itself (Dec 2026, CAC tracking): the `?ref=` of the
+ *  sign-up link, the first utm tags seen on this device, and the referring site's host. No cookie, no id. */
+export interface SignupSource { ref?: string; utm_source?: string; utm_medium?: string; utm_campaign?: string; referrer?: string }
+
+/** First touch: keep the first utm tags (or outside referrer) this device arrived with, until sign-up. */
+export function rememberFirstTouch(search: string, referrer: string, ownHost: string): void {
+  try {
+    if (localStorage.getItem(TOUCH_KEY)) return;
+    const q = new URLSearchParams(search);
+    const touch: SignupSource = {};
+    for (const k of UTM_KEYS) { const v = q.get(k); if (v) touch[k] = v.slice(0, 80); }
+    let host = '';
+    try { host = referrer ? new URL(referrer).hostname : ''; } catch { host = ''; }
+    if (host && host !== ownHost && !host.endsWith('.' + ownHost.replace(/^www\./, ''))) touch.referrer = host.slice(0, 80);
+    if (Object.keys(touch).length) localStorage.setItem(TOUCH_KEY, JSON.stringify(touch));
+  } catch { /* fault-ok: device storage is optional (private mode, quota) */ }
+}
+
+/** The source to save on a new account: the sign-up link's ref plus the first touch. Empty when unknown. */
+export function readSignupSource(): SignupSource {
+  const out: SignupSource = {};
+  try {
+    const ref = localStorage.getItem(REF_KEY);
+    if (ref) out.ref = ref;
+    const raw = localStorage.getItem(TOUCH_KEY);
+    if (raw) {
+      const t = JSON.parse(raw) as SignupSource;
+      for (const k of [...UTM_KEYS, 'referrer'] as const) if (typeof t[k] === 'string' && t[k]) out[k] = String(t[k]).slice(0, 80);
+    }
+  } catch { /* fault-ok: unreadable storage means an unknown source */ }
+  return out;
+}
+
+/** After the source is saved on the account, the device copy is no longer needed. */
+export function clearFirstTouch(): void {
+  try { localStorage.removeItem(TOUCH_KEY); } catch { /* fault-ok: device storage is optional (private mode, quota) */ }
 }
 
 /** How old an account can be and still count as "new" on its first session (v10.53.0). */

@@ -9,6 +9,10 @@
 //      made git silently skip native/android/**)
 //   4. .gitignore anchors /android/ and /ios/; no stray vite.config.js / vite.config.d.ts at the root
 //      (Vite resolves .js before .ts, so a stale emit silently replaces vite.config.ts)
+//   5. the Play bundle can never contain SMS: no SMS source under native/android/ (only native/sms/ is
+//      copied, and only by patch-android-sms.mjs), no RECEIVE_SMS in the always-run patch scripts, and
+//      android-release.yml (the Play AAB) neither takes sms_enabled nor runs the SMS patch
+//   6. the permanent release rules R1–R5 (ANDROID-BUILD-RULES.md) are still applied and proven
 //
 // Usage (repo root):  node scripts/check-overlay-registered.mjs     Exit 0 = ok, 1 = problems.
 
@@ -70,6 +74,27 @@ for (const f of ['vite.config.js', 'vite.config.d.ts']) {
   if (existsSync(f)) problems.push(`${f} exists at the repo root — Vite would load it instead of vite.config.ts. Delete it.`);
 }
 
+// 5) Play safety: SMS exists only in the opt-in sideload build.
+const walkFiles = (dir) => readdirSync(dir).flatMap(n => {
+  const p = join(dir, n);
+  return statSync(p).isDirectory() ? walkFiles(p) : [p];
+});
+for (const p of walkFiles('native/android')) {
+  if (/sms/i.test(p.split(/[\\/]/).pop())) problems.push(`${p} is SMS code under native/android/ — it would ship in every build, Play included. Keep it in native/sms/.`);
+  else {
+    // MainActivity looks the optional plugin up BY NAME (that string is the only allowed reference).
+    const banned = /MainActivity\.java$/.test(p) ? /RECEIVE_SMS|READ_SMS/ : /RECEIVE_SMS|READ_SMS|SmsBridge/;
+    if (banned.test(read(p))) problems.push(`${p} mentions an SMS permission/plugin — only native/sms/ and scripts/patch-android-sms.mjs may.`);
+  }
+}
+for (const p of ['scripts/patch-android-manifest.mjs', 'scripts/inject-android-native.mjs', 'scripts/patch-build-gradle.mjs']) {
+  if (existsSync(p) && /RECEIVE_SMS|READ_SMS|READ_CALL_LOG|patch-android-sms/.test(read(p))) problems.push(`${p} runs in every build but mentions SMS — it must not.`);
+}
+const playWorkflow = '.github/workflows/android-release.yml';
+if (existsSync(playWorkflow) && /sms_enabled|patch-android-sms|RECEIVE_SMS/.test(read(playWorkflow))) {
+  problems.push('android-release.yml (the Play bundle) references the SMS build — Play must never get it until the Permissions Declaration is approved.');
+}
+
 // 6) Permanent release rules (ANDROID-BUILD-RULES.md): the text that enforces them must still be there.
 {
   const patch = existsSync('scripts/patch-build-gradle.mjs') ? read('scripts/patch-build-gradle.mjs') : '';
@@ -89,6 +114,33 @@ for (const f of ['vite.config.js', 'vite.config.d.ts']) {
   else if (Number(String(tc.agp).split('.')[0]) < 9 && !tc.blocked) {
     problems.push(`android-toolchain.json has AGP ${tc.agp}; rule R5 needs 9.0+ — or a written "blocked" reason in that file.`);
   }
+
+  // R6 — crash reports are off until the person turns them on, and only builds with Firebase's config carry them.
+  const crash = existsSync('scripts/setup-crashlytics.mjs') ? read('scripts/setup-crashlytics.mjs') : '';
+  for (const needle of ['firebase_crashlytics_collection_enabled', 'android:value="false"', 'google-services.json']) {
+    if (!crash.includes(needle)) problems.push(`scripts/setup-crashlytics.mjs no longer contains "${needle}" — rule R6 (crash reports off by default, only with Firebase's config) was dropped.`);
+  }
+  if (tc && !(tc.crashlytics && tc.crashlyticsSdk)) problems.push('android-toolchain.json has no "crashlytics" / "crashlyticsSdk" versions (rule R6).');
+  for (const f of ['.github/workflows/android-release.yml', '.github/workflows/android-apk.yml']) {
+    if (existsSync(f) && !read(f).includes('scripts/setup-crashlytics.mjs')) problems.push(`${f} no longer runs scripts/setup-crashlytics.mjs — rule R6.`);
+  }
+}
+
+// 7) Firebase files and keys are secrets of the build, never source (CLAUDE.md, "Secrets and files"):
+//    nothing of that shape is tracked, .gitignore still ignores it, and no tracked file holds a PEM private key.
+{
+  const secretFile = /(^|\/)(google-services\.json|GoogleService-Info\.plist)$|-adminsdk-[^/]*\.json$|(^|\/)service-account[^/]*\.json$/;
+  for (const f of tracked) {
+    if (secretFile.test(f)) problems.push(`${f} is a Firebase secret file and is tracked by git: run \`git rm --cached ${f}\` and keep it outside the repo (CLAUDE.md).`);
+  }
+  for (const pattern of ['google-services.json', '*-adminsdk-*.json', 'service-account*.json']) {
+    if (!giLines.includes(pattern)) problems.push(`.gitignore no longer ignores ${pattern} (CLAUDE.md, "Secrets and files").`);
+  }
+  // Built from parts so this file does not match its own search.
+  const pem = ['PRIVATE', 'KEY-----'].join(' ');
+  let leaked = '';
+  try { leaked = git('grep', '-l', '-F', '-e', `-----BEGIN ${pem}`, '-e', `-----BEGIN RSA ${pem}`, '--', '.'); } catch (e) { if (e.status !== 1) throw e; }
+  for (const f of leaked.split('\n').filter(Boolean)) problems.push(`${f} contains a PEM private key: remove it, and rotate the key if it was ever pushed.`);
 }
 
 if (problems.length) {

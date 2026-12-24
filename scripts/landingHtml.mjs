@@ -59,6 +59,11 @@ const THEME_BOOT = `<script>(function(){try{var t=localStorage.getItem('vt_theme
 // the page: the script counts the play, marks it (window.__vyPromo) for Landing.tsx, which starts the
 // player once the app has redrawn #root, and pulses the button meanwhile. If the app has not come up
 // after 5 s, the script swaps in the player itself, so the tap is never lost.
+// v10.152.0 — the landing A/B test exposure: middleware.js sets vy_exp="<experiment>:<variation>" when GrowthBook put
+// this visitor in the experiment; GrowthBook reads experiment_viewed from GA4 (BigQuery). Once per session; nothing is
+// sent when GA is absent (no consent / blocked), exactly like every other event on the page.
+const EXPOSURE = `try{var x=/(?:^|;\\s*)vy_exp=([^;]+)/.exec(document.cookie);if(x&&window.gtag&&!sessionStorage.getItem('vy_exp_sent')){var kv=decodeURIComponent(x[1]).split(':');window.gtag('event','experiment_viewed',{experiment_id:kv[0],variation_id:kv[1]});sessionStorage.setItem('vy_exp_sent','1');}}catch(e){}`;
+
 const appBoot = (src, embed, title) => `<script>(function(){var src=${JSON.stringify(src)},done=false,evs=['scroll','wheel','touchstart','pointerdown','keydown'];
 function boot(){if(done)return;done=true;evs.forEach(function(e){removeEventListener(e,boot,true)});var s=document.createElement('script');s.type='module';s.crossOrigin='';s.src=src;document.head.appendChild(s);}
 evs.forEach(function(e){addEventListener(e,boot,{capture:true,passive:true})});
@@ -69,15 +74,19 @@ var v=t.closest('[data-promo]');if(v){e.preventDefault();if(window.__vyPromo)ret
 if(window.gtag)window.gtag('event','landing_video_play',{page:'/',platform:p,transport_type:'beacon'});
 setTimeout(function(){if(window.__vyLandingLive||!v.isConnected)return;var f=document.createElement('iframe');f.src=${JSON.stringify(embed)};f.title=${JSON.stringify(title)};f.allow='autoplay; encrypted-media; picture-in-picture; fullscreen';f.allowFullscreen=true;f.className='absolute inset-0 w-full h-full border-0';v.replaceWith(f);},5000);return;}
 var a=t.closest('[data-cta]');if(!a||!window.gtag)return;
-window.gtag('event','landing_cta_click',{placement:a.getAttribute('data-cta'),page:'/',platform:p,transport_type:'beacon'});},true);})();</script>`;
+window.gtag('event','landing_cta_click',{placement:a.getAttribute('data-cta'),page:'/',platform:p,variant:window.__vyLV||'a',transport_type:'beacon'});},true);
+${EXPOSURE}})();</script>`;
 
 function must(html, re, what) {
   if (!re.test(html)) throw new Error(`landing.html: index.html is missing ${what}`);
   return html;
 }
 
-export function landingHtml(indexHtml, markup, copy) {
-  let h = indexHtml;
+/** v10.152.0 — `variant` is the landing A/B page ('a' | 'b'): set on window.__vyLV for the app, sent with every CTA click. */
+export function landingHtml(indexHtml, markup, copy, variant = 'a') {
+  if (variant !== 'a' && variant !== 'b') throw new Error(`landing.html: unknown variant ${variant}`);
+  // The installed app's launch screen (bootMark.mjs) leaves when the app mounts; here the app waits for a tap.
+  let h = indexHtml.replace(/<!--vyact:boot-->[\s\S]*?<!--\/vyact:boot-->/g, '');
   // W7b (audit FE-PUB-10): a function replacement, so "$&", "$1" or "$'" in copy or markup (a price, a
   // "$" in a lesson title) is inserted as written, not expanded as a replacement pattern.
   const sub = (re, what, to) => { must(h, re, what); h = h.replace(re, () => to); };
@@ -90,7 +99,7 @@ export function landingHtml(indexHtml, markup, copy) {
   sub(/<script type="application\/ld\+json">[\s\S]*?<\/script>/, 'the JSON-LD block',
     landingJsonLd(copy).map(o => `<script type="application/ld+json">${safeJsonLd(o)}</script>`).join('\n    ')
     + `\n    <link rel="canonical" href="${BASE}/" />`);
-  sub(/<head>/, '<head>', `<head>\n    ${THEME_BOOT}`);
+  sub(/<head>/, '<head>', `<head>\n    ${THEME_BOOT}\n    <script>window.__vyLV=${JSON.stringify(variant)}</script>`);
   sub(/<div id="root"><\/div>/, 'an empty #root', `<div id="root">${markup}</div>`);
   // The app bundle is not fetched during load (see appBoot): drop the entry script and
   // its modulepreloads, and boot it on interaction instead.

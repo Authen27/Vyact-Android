@@ -54,14 +54,14 @@ export function aboutPage() {
 <dl class="grid two">${FACTS.map(([k, v]) => `<div class="item"><dt class="t">${esc(k)}</dt><dd class="d" style="margin:4px 0 0">${esc(v)}</dd></div>`).join('')}</dl>
 <h2>Questions</h2>
 ${FAQ.map(([q, a]) => `<details class="item" style="margin-bottom:10px"><summary class="t" style="cursor:pointer">${esc(q)}</summary><p class="d">${esc(a)}</p></details>`).join('')}
-<div class="try"><p>Set up your household in two minutes — free to start.</p><a class="cta" href="${esc(cta)}" data-cta="try">Open Vyact →</a></div>
+<div class="try"><p>Set up your household in two minutes — free to start.</p><a class="cta" href="${esc(cta)}" data-cta="try">Start free →</a></div>
 <p><a href="${BASE}/for/couples">For couples</a> · <a href="${BASE}/for/families">For families</a> · <a href="${BASE}/private">Private by design</a> · <a href="${BASE}/learn">Free money lessons</a></p>
 </main>`;
   return page({
     title: 'What is Vyact? The Family Budget App for Households',
     description: 'Vyact is a family budget app for couples and households: shared budgets, bills, split costs, debt payoff and net worth. Free to start. Not related to the open-source AI workspace of the same name.',
     canonical: url, jsonld, body,
-    sticky: { text: 'The family budget app', label: 'Get started', href: signUpUrl('about_sticky', '/dashboard') },
+    sticky: { text: 'The family budget app', label: 'Start free', href: signUpUrl('about_sticky', '/dashboard') },
   });
 }
 

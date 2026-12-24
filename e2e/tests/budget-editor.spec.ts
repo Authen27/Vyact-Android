@@ -39,11 +39,15 @@ test.describe('§ Budgets · the editor holds what you type, and offers every ca
     await waitForStore(page);
     await budgets.openAdd();
 
-    const dialog = page.getByRole('main', { name: 'Add Budget', exact: true });
+    const dialog = page.getByRole('main', { name: 'Add budget', exact: true });
     await expect(dialog).toBeVisible();
 
     // The CTA that used to gate each allocation is gone.
     await expect(dialog.getByRole('button', { name: /add category/i })).toHaveCount(0);
+
+    // v10.148.0 (design audit M2) — six categories first (the most spent), the rest one tap away.
+    await expect(dialog.getByLabel(/^Budget for /)).toHaveCount(6);
+    await dialog.getByRole('button', { name: /^Show all \d+ categories$/ }).click();
 
     // Every expense category the app offers has its own amount field, so a
     // budget can cover all of them without a single extra interaction.
@@ -51,7 +55,7 @@ test.describe('§ Budgets · the editor holds what you type, and offers every ca
       'Food & Dining', 'Groceries', 'Rent / Mortgage', 'Utilities', 'Travel',
       'Holiday & Outstay', 'Shopping', 'Electronics & Decor', 'Personal Care',
       'Health & Wellness', 'Repairs & Maintenance', 'Entertainment', 'Education',
-      'Childcare', 'Gifts & Donations', 'Insurance', 'Loan / EMI payment', 'Other',
+      'Childcare', 'Gifts & Donations', 'Insurance', 'Loan payment', 'Other',
     ];
     for (const label of expected) {
       await expect(
@@ -73,7 +77,8 @@ test.describe('§ Budgets · the editor holds what you type, and offers every ca
     await waitForStore(page);
     await budgets.openAdd();
 
-    const dialog = page.getByRole('main', { name: 'Add Budget', exact: true });
+    const dialog = page.getByRole('main', { name: 'Add budget', exact: true });
+    await dialog.getByRole('button', { name: /^Show all \d+ categories$/ }).click();
     const groceries = dialog.getByLabel('Budget for Groceries');
     const travel = dialog.getByLabel('Budget for Travel');
 
@@ -100,7 +105,8 @@ test.describe('§ Budgets · the editor holds what you type, and offers every ca
     await waitForStore(page);
     await budgets.openAdd();
 
-    const dialog = page.getByRole('main', { name: 'Add Budget', exact: true });
+    const dialog = page.getByRole('main', { name: 'Add budget', exact: true });
+    await dialog.getByRole('button', { name: /^Show all \d+ categories$/ }).click();
     for (const label of ['Groceries', 'Travel', 'Other']) {
       await expect(dialog.getByLabel(`Budget for ${label}`)).toHaveCount(1);
     }

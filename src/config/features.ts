@@ -66,6 +66,13 @@ export const FEATURES = {
   savedViews: {
     show: false,
   },
+
+  // v10.155.1 — Google sign-in on the web uses Google's own button and an ID token, so Google's
+  // account picker names vyact.app. false (or VITE_GOOGLE_ID_TOKEN=0 at build) → the old redirect
+  // button. The Android app always uses the redirect (lib/googleIdToken.ts).
+  googleIdToken: {
+    enabled: true,
+  },
 } as const;
 
 /** True when the onboarding feature is active. Every onboarding code path must

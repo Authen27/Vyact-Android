@@ -14,7 +14,7 @@ export default function PaymentMethodChip({ id, size = 28 }: Props) {
   return (
     <span
       title={acct.label}
-      className="inline-flex items-center justify-center font-mono text-[0.62rem] font-bold flex-shrink-0 shadow-1"
+      className="inline-flex items-center justify-center font-mono text-caption font-bold flex-shrink-0 shadow-1"
       style={{
         width: size, height: size,
         borderRadius: 6,

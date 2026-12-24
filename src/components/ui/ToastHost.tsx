@@ -5,6 +5,7 @@ import { toast as toastVariant } from '../../lib/motion';
 import { toastRole } from '../../lib/toastPolicy';
 import { useLocation } from 'react-router-dom';
 import { isFormRoute } from '../../lib/formRoutes';
+import VyactMark from '../layout/VyactMark';
 
 // Aurora 4.0 TS1 — a toast you can read and tap: sentence-case 14px on a high-contrast bar (ink on
 // the canvas colour, so it inverts per theme) that names the item, with a 44px Undo. Full width above
@@ -42,16 +43,18 @@ export default function ToastHost() {
             initial="hidden"
             animate="visible"
             exit="exit"
-            className="pointer-events-auto flex items-center gap-3 min-h-[52px] pl-4 pr-1.5 py-1.5 rounded-r2 font-ui text-[14px] leading-snug"
+            className="pointer-events-auto flex items-center gap-3 min-h-[52px] pl-4 pr-1.5 py-1.5 rounded-r2 font-ui text-body leading-snug"
             style={{ background: 'var(--toast-bg)', color: 'var(--toast-ink)', boxShadow: 'var(--toast-shadow)' }}
           >
-            <span aria-hidden className="flex-shrink-0 font-semibold" style={{ color: MARK_COLOUR[t.type] }}>{MARK[t.type]}</span>
+            {t.mark
+              ? <VyactMark size={24} motion="logged" />
+              : <span aria-hidden className="flex-shrink-0 font-semibold" style={{ color: MARK_COLOUR[t.type] }}>{MARK[t.type]}</span>}
             <span className="flex-1 min-w-0 py-1.5">{t.text}</span>
             {t.action && (
               <button
                 type="button"
                 onClick={() => { t.action!.run(); dismissToast(t.id); }}
-                className="flex-shrink-0 min-h-[44px] px-2.5 font-bold text-[14px] hover:underline"
+                className="flex-shrink-0 min-h-[44px] px-2.5 font-bold text-body hover:underline"
                 style={{ color: 'var(--toast-action)' }}
               >
                 {t.action.label}

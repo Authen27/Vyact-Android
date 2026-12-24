@@ -17,7 +17,10 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import FormPage from '../ui/FormPage';
-import Button from '../ui/Button';
+import FormFooter from '../ui/FormFooter';
+import { focusFirstInvalid, type FieldErrors } from '../../lib/formErrors';
+import { paymentRegion, assetSetAsideFor } from '../../lib/accountsView';
+import SegmentedControl from '../ui/SegmentedControl';
 import { Input, Select, Field, FieldRow } from '../ui/Input';
 import { useStore } from '../../store';
 import { uid, today } from '../../lib/format';
@@ -27,6 +30,15 @@ import type { Asset } from '../../types';
 import { fmt } from '../../lib/format';
 import { confirmSheet } from '../../lib/confirmSheet';
 import { deleteAssetRequest } from '../../lib/confirmCopy';
+import { parseAmount } from '../../lib/amountInput';
+import { BANK_ASSET_TYPES } from '../../lib/accounts';
+
+// v10.133.0 (Track Q5; audit FE-UIC-12, owner 20 Oct 2026): money in a bank account or in cash is an ACCOUNT, where
+// every entry moves it. The asset form offered Cash, Checking and Savings too, so the same money was typed twice, and
+// Net Worth and Pip counted it while Accounts did not. They are never offered for a new asset; an asset already
+// saved with one keeps it (and shows it) until it is changed or removed.
+const OFFERED = (current?: string) => Object.entries(ASSET_TYPES)
+  .filter(([k]) => !(BANK_ASSET_TYPES as readonly string[]).includes(k) || k === current);
 
 interface Props {
   open?: boolean;
@@ -41,19 +53,23 @@ interface FormState {
   currency: string;
   liquidity: Asset['liquidity'];
   note: string;
+  /** F1 — liquid assets only: true = money set aside, false = everyday, null = never asked. */
+  setAside: boolean | null;
 }
 
 const blank = (currency: string): FormState => ({
-  type: 'savings',
+  type: 'investment',
   name: '',
   value: '',
   currency,
-  liquidity: 'liquid',
+  liquidity: ASSET_TYPES.investment.liquidity,
   note: '',
+  // F1 (R12): a new liquid asset starts as everyday, like a new bank account.
+  setAside: false,
 });
 
 const LIQUIDITIES: { key: Asset['liquidity']; label: string; desc: string }[] = [
-  { key: 'liquid', label: 'Liquid',     desc: 'Cash, checking, savings' },
+  { key: 'liquid', label: 'Liquid',     desc: 'Spendable within days' },
   { key: 'short',  label: 'Short-term', desc: 'Investments, receivables' },
   { key: 'long',   label: 'Long-term',  desc: 'Real estate, retirement' },
 ];
@@ -66,6 +82,7 @@ export default function AssetFormModal(props: Props) {
   const transactions     = useStore(s => s.transactions);
   const rates            = useStore(s => s.rates);
   const toast            = useStore(s => s.toast);
+  const openAddAccount   = useStore(s => s.openAddAccount);
 
   const open         = props.open ?? true;
   const initial      = props.initial ?? null;
@@ -73,6 +90,7 @@ export default function AssetFormModal(props: Props) {
 
   const [form, setForm]     = useState<FormState>(blank(profile.baseCurrency));
   const [saving, setSaving] = useState(false);
+  const [errors, setErrors] = useState<FieldErrors<'name' | 'value'>>({});
   // Aurora 4.0 FA1 — liquidity follows the type; the select appears only for the rare exception.
   const [changeLiquidity, setChangeLiquidity] = useState(false);
 
@@ -96,6 +114,7 @@ export default function AssetFormModal(props: Props) {
         currency: initial.currency,
         liquidity: initial.liquidity,
         note: initial.note ?? '',
+        setAside: initial.setAside ?? null,
       });
     } else {
       setForm(blank(profile.baseCurrency));
@@ -106,9 +125,13 @@ export default function AssetFormModal(props: Props) {
   }, [open, initial, profile.baseCurrency]);
 
   async function save() {
-    const value = parseFloat(form.value);
-    if (!form.name.trim()) { toast('Name is required', 'error'); return; }
-    if (isNaN(value) || value < 0) { toast('Enter a valid value', 'error'); return; }
+    const value = parseAmount(form.value);
+    // v10.148.0 (design audit H3) — under the field, focus on it (was a toast).
+    const e: FieldErrors<'name' | 'value'> = {};
+    if (!form.name.trim()) e.name = 'Give the asset a name';
+    if (form.value.trim() === '' || isNaN(value) || value < 0) e.value = 'Enter what it is worth today (0 or more)';
+    setErrors(e);
+    if (e.name || e.value) { focusFirstInvalid(); return; }
 
     setSaving(true);
     try {
@@ -121,6 +144,7 @@ export default function AssetFormModal(props: Props) {
           currency: profile.baseCurrency,   // W3b: one currency per household
           liquidity: form.liquidity,
           note: form.note.trim() || undefined,
+          setAside: assetSetAsideFor(form.liquidity, form.setAside),
         };
         await upsertAsset(details);
         const changed = Math.round((value - liveValue) * 100) !== 0;
@@ -141,6 +165,7 @@ export default function AssetFormModal(props: Props) {
           currency: profile.baseCurrency,
           liquidity: form.liquidity,
           note: form.note.trim() || undefined,
+          setAside: assetSetAsideFor(form.liquidity, form.setAside),
           lastUpdated: today(),
         };
         await upsertAsset(asset);
@@ -168,28 +193,16 @@ export default function AssetFormModal(props: Props) {
     }
   }
 
+  // v10.148.0 (design audit H2/M5) — the shared footer.
   const footer = (
-    <div className="flex items-center justify-between gap-2">
-      {initial ? (
-        <button
-          type="button"
-          onClick={del}
-          className="ui-action text-terra hover:underline min-h-[44px]"
-        >
-          Delete
-        </button>
-      ) : <span />}
-      <div className="flex gap-2">
-        <Button variant="ghost" onClick={onClose}>Cancel</Button>
-        <Button onClick={save} disabled={saving}>
-          {saving ? 'Saving…' : initial ? 'Update' : 'Add'}
-        </Button>
-      </div>
-    </div>
+    <FormFooter onCancel={onClose} saving={saving}
+      primary={{ label: initial ? 'Save changes' : 'Add asset', onClick: () => void save() }}
+      destructive={initial ? { label: 'Delete', onClick: () => void del() } : undefined} />
   );
+  const inr = paymentRegion(profile.baseCurrency) === 'IN';
 
   return (
-    <FormPage open={open} title={initial ? 'Edit Asset' : 'Add Asset'} onClose={onClose} footer={footer} helpTopicId="assets" className="ui-pilot">
+    <FormPage open={open} title={initial ? 'Edit asset' : 'Add asset'} onClose={onClose} footer={footer} helpTopicId="assets" className="ui-pilot">
       {/* Aurora 4.0 FA1 — every type already has a liquidity (ASSET_TYPES), so it is filled from the type
           and shown as a sentence, with Change for the rare exception (were two selects side by side). */}
       <Field label="Type" hint={!changeLiquidity ? (() => {
@@ -206,11 +219,18 @@ export default function AssetFormModal(props: Props) {
             const type = e.target.value;
             setForm(f => ({ ...f, type, liquidity: ASSET_TYPES[type]?.liquidity ?? f.liquidity }));
           }}>
-          {Object.entries(ASSET_TYPES).map(([k, v]) => (
+          {OFFERED(initial?.type).map(([k, v]) => (
             <option key={k} value={k}>{v.icon} {v.label}</option>
           ))}
         </Select>
       </Field>
+      {!initial && (
+        <p className="text-small text-ink-dim -mt-1 mb-3">
+          Money in a bank account or in cash belongs in Accounts, where every entry moves it.{' '}
+          <button type="button" className="font-medium underline underline-offset-2 min-h-[44px] align-middle"
+            style={{ color: 'var(--accent-text)' }} onClick={() => openAddAccount()}>Add an account</button>
+        </p>
+      )}
       {changeLiquidity && (
         <Field label="Liquidity" hint="How quickly this could become cash. Net Worth groups assets by it.">
           <Select
@@ -224,30 +244,40 @@ export default function AssetFormModal(props: Props) {
         </Field>
       )}
 
-      <Field label="Name">
+      <Field label="Name" error={errors.name}>
         <Input
           autoFocus
           value={form.name}
-          onChange={e => setForm(f => ({ ...f, name: e.target.value }))}
-          placeholder={form.type === 'investment' ? 'e.g. Nifty 50 index fund' : 'e.g. Chase Savings'}
+          onChange={e => { setErrors(x => ({ ...x, name: undefined })); setForm(f => ({ ...f, name: e.target.value })); }}
+          placeholder={form.type === 'investment' ? (inr ? 'e.g. Nifty 50 index fund' : 'e.g. World index fund') : (inr ? 'e.g. Flat in Pune' : 'e.g. Family home')}
         />
       </Field>
 
       <FieldRow>
-        <Field label={initial && folds ? 'Current value' : form.type === 'investment' ? 'Value today' : 'Current value'}>
+        <Field label={initial && folds ? 'Current value' : form.type === 'investment' ? 'Value today' : 'Current value'} error={errors.value}>
           <Input
             type="number"
             min="0"
             step="0.01"
             value={form.value}
-            onChange={e => setForm(f => ({ ...f, value: e.target.value }))}
-            placeholder="0.00"
+            onChange={e => { setErrors(x => ({ ...x, value: undefined })); setForm(f => ({ ...f, value: e.target.value })); }}
           />
         </Field>
       </FieldRow>
 
+      {/* F1 (v10.155.0) — a liquid asset can be money set aside (an emergency fund typed in by hand). */}
+      {form.liquidity === 'liquid' && (
+        <div className="mb-3">
+          <SegmentedControl label="What is this for?" value={form.setAside === null ? '' : form.setAside ? 'set_aside' : 'everyday'}
+            onChange={v => { if (v) setForm(f => ({ ...f, setAside: v === 'set_aside' })); }}
+            options={[{ value: 'everyday', label: 'Everyday spending', testId: 'asset-purpose-everyday' },
+              { value: 'set_aside', label: 'Money set aside', testId: 'asset-purpose-set-aside' }]} />
+          <p className="text-meta text-ink-dim mt-2 leading-snug">Set aside is kept out of Spendable now. It still counts in your net worth.</p>
+        </div>
+      )}
+
       {(form.type === 'investment' || folds) && (
-        <p className="text-[12px] text-ink-dim leading-snug -mt-1 mb-3">
+        <p className="text-meta text-ink-dim leading-snug -mt-1 mb-3">
           {initial && folds
             ? 'Buys and withdrawals move this value on their own. Changing it records a dated value update — it never becomes a transaction and never touches your spending.'
             : 'Record buys and withdrawals as Investment transactions — each one moves this value and the account it came from by the same amount.'}

@@ -5,12 +5,13 @@
 // chosen via two minimal controls. Share/Save live on the grid tile, not here.
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { X, ChevronUp } from 'lucide-react';
+import { X, ChevronUp, Sparkles } from 'lucide-react';
 import CardVisual from './CardVisual';
 import FlippableCardDetail from './FlippableCardDetail';
 import { readingChip, type EvergreenCard } from '../../lib/evergreen';
 import { track } from '../../lib/analytics';
 import { setCanonical } from '../../lib/seo';
+import { useFocusTrap } from '../../lib/focusTrap';
 
 interface Props {
   cards: EvergreenCard[];
@@ -24,6 +25,9 @@ function paragraphs(body: string): string[] {
 
 export default function EvergreenReel({ cards, startIndex = 0, onClose }: Props) {
   const scroller = useRef<HTMLDivElement>(null);
+  // v10.133.0 (Q5, FE-UIS-07): Tab stays in the reel, and closing it returns focus to the card that opened it.
+  const dialogRef = useRef<HTMLDivElement>(null);
+  useFocusTrap(dialogRef);
   const [active, setActive] = useState(startIndex);
   const viewed = useRef(new Set<string>());
 
@@ -75,16 +79,16 @@ export default function EvergreenReel({ cards, startIndex = 0, onClose }: Props)
   // no matter how high. That trapped the reel's Play/Text controls under the tab
   // bar on mobile. Escaping to `document.body` sidesteps the trap entirely.
   return createPortal(
-    <div className="fixed inset-0 z-[190] bg-bg" role="dialog" aria-label="Learn" aria-modal="true">
+    <div ref={dialogRef} tabIndex={-1} className="fixed inset-0 z-[190] bg-bg outline-none" role="dialog" aria-label="Learn" aria-modal="true">
       <button onClick={onClose} aria-label="Close"
-        className="absolute top-4 right-4 z-20 w-10 h-10 rounded-full bg-ink/10 hover:bg-ink/20 text-ink flex items-center justify-center backdrop-blur-sm">
+        className="absolute top-4 right-4 z-20 w-10 h-10 rounded-full bg-ink/10 hover:bg-ink/15 text-ink flex items-center justify-center backdrop-blur-sm">
         <X size={20} />
       </button>
       {/* Position counter — a compact pill, not one dot per card: with 116
           lessons a dot column overflows the viewport and collides with the
           flip-back control at the top-left of each card (v9.9.3). */}
       <div className="absolute top-5 inset-x-0 z-20 flex justify-center pointer-events-none">
-        <span className="num font-mono text-[0.62rem] tracking-widest px-2.5 py-1 rounded-full bg-ink/10 text-ink backdrop-blur-sm">
+        <span className="num font-mono text-caption tracking-widest px-2.5 py-1 rounded-full bg-ink/10 text-ink backdrop-blur-sm">
           {Math.min(active + 1, cards.length)} / {cards.length}
         </span>
       </div>
@@ -101,23 +105,24 @@ export default function EvergreenReel({ cards, startIndex = 0, onClose }: Props)
               teaser={paragraphs(c.body_md)[0]}
               videoUrl={c.video_url}
               articleBody={paragraphs(c.body_md).map((p, pi) => (
-                <p key={pi} className="text-[0.92rem] text-ink leading-relaxed mb-3">{p}</p>
+                <p key={pi} className="text-body text-ink leading-relaxed mb-3">{p}</p>
               ))}
             />
 
             {i === 0 && cards.length > 1 && (
               <div className={`absolute inset-x-0 flex flex-col items-center animate-bounce pointer-events-none ${c.infographic_url ? 'top-5 text-white/80' : 'bottom-7 text-ink-dim'}`}>
-                <ChevronUp size={18} className="rotate-180" />
-                <span className="font-mono text-[0.56rem] tracking-widest uppercase">Swipe up</span>
+                {/* v10.148.0 (Android UX audit #15) — the arrow points the way to swipe. */}
+                <ChevronUp size={20} />
+                <span className="font-mono text-caption tracking-widest uppercase">Swipe up</span>
               </div>
             )}
           </section>
         ))}
 
         <section className="h-full w-full snap-start flex flex-col items-center justify-center px-7 text-center">
-          <div className="text-4xl mb-4" aria-hidden>✨</div>
-          <div className="display-italic text-2xl text-ink mb-2">That's the set</div>
-          <p className="text-[0.9rem] text-ink-mid max-w-xs mb-6">A finite stack of money ideas — search the library for more.</p>
+          <span aria-hidden className="well w-[52px] h-[52px] !rounded-r3 inline-flex items-center justify-center text-ink-mid mb-4"><Sparkles size={22} /></span>
+          <div className="display-italic text-headline text-ink mb-2">That's the set</div>
+          <p className="text-lead text-ink-mid max-w-xs mb-6">A finite stack of money ideas — search the library for more.</p>
           <button onClick={onClose} className="btn-secondary">Done</button>
         </section>
       </div>

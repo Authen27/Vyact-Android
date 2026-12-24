@@ -100,6 +100,15 @@ function listItems(cards) {
   return `<div class="grid two">${cards.map(c => `<a class="item" href="${BASE}/learn/${esc(c.slug)}"><div class="t">${esc(c.title)}</div><div class="d">${esc(firstSentence(c.body_md))}</div></a>`).join('')}</div>`;
 }
 
+/** SEO (Dec 2026): the visible "Updated" date that matches the Article's dateModified. */
+export function lessonDate(c) {
+  const d = (c.updated_at || c.published_at || '').slice(0, 10);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) return '';
+  const [y, m, day] = d.split('-').map(Number);
+  const month = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][m - 1];
+  return ` · Updated <time datetime="${d}">${day} ${month} ${y}</time>`;
+}
+
 export function lessonPage(c, all = []) {
   const url = `${BASE}/learn/${c.slug}`;
   // #21 — a search-shaped question title and a quick answer, for the lessons that answer a live search.
@@ -133,7 +142,7 @@ export function lessonPage(c, all = []) {
   const video = vid ? {
     '@context': 'https://schema.org', '@type': 'VideoObject',
     name: c.title, description,
-    thumbnailUrl: [`https://i.ytimg.com/vi/${vid}/hqdefault.jpg`],
+    thumbnailUrl: [`https://i.ytimg.com/vi/${vid}/oardefault.jpg`, `https://i.ytimg.com/vi/${vid}/hqdefault.jpg`],
     uploadDate: c.video_updated_at || c.published_at || c.updated_at,
     contentUrl: `https://www.youtube.com/shorts/${vid}`, embedUrl: `https://www.youtube.com/embed/${vid}`,
     publisher: orgRef, inLanguage: 'en',
@@ -152,10 +161,10 @@ export function lessonPage(c, all = []) {
   const body = `<main>
 <div class="kicker"><a href="${BASE}/learn">Learn</a> · <a href="${topicUrl(c.category)}">${esc(c.category)}</a></div>
 <h1>${esc(headline)}</h1>
-<div class="meta">${seo ? `${esc(c.title)} · ` : ''}${readTime(c.reading_seconds)} read · by Vyact</div>
+<div class="meta">${seo ? `${esc(c.title)} · ` : ''}${readTime(c.reading_seconds)} read · by Vyact${lessonDate(c)}</div>
 ${seo ? `<section class="answer" aria-label="Quick answer"><div class="kicker">Quick answer</div><p>${esc(seo.answer)}</p></section>` : ''}
 <div class="lesson${vid ? ' has-video' : ''}">
-${vid ? `<a class="video" href="https://www.youtube.com/shorts/${vid}" data-yt="${vid}" rel="noopener"><img src="https://i.ytimg.com/vi/${vid}/hqdefault.jpg" alt="" loading="lazy" width="480" height="360"><span>▶ Watch the 1-minute version</span></a>` : ''}
+${vid ? `<a class="video" href="https://www.youtube.com/shorts/${vid}" data-yt="${vid}" rel="noopener"><img src="https://i.ytimg.com/vi/${vid}/oardefault.jpg" onerror="this.onerror=null;this.src='https://i.ytimg.com/vi/${vid}/hqdefault.jpg'" alt="" loading="lazy" width="406" height="720"><span>▶ Watch the 1-minute version</span></a>` : ''}
 <div>
 <article class="card">${renderBody(c.body_md)}${c.why_it_matters ? `<p><strong>Why it matters:</strong> ${esc(c.why_it_matters)}</p>` : ''}${tags ? `<div class="tags">${tags}</div>` : ''}
 ${sourceUrl ? `<p class="source">Source: <a href="${esc(sourceUrl)}" rel="nofollow noopener">${esc(c.source_name || new URL(sourceUrl).hostname)}</a></p>` : ''}</article>
@@ -172,7 +181,7 @@ var v=document.querySelector('a[data-yt]');if(v)v.addEventListener('click',funct
   return page({
     title: `${headline} · Vyact Learn`, description, canonical: url, ogType: 'article',
     jsonld: [article, breadcrumb, video, faq], body, script,
-    sticky: { text: 'Track your money free with Vyact', label: 'Get started', href: signUpUrl(`learn_${c.slug}_sticky`, feature.next) },
+    sticky: { text: 'Track your money free with Vyact', label: 'Start free', href: signUpUrl(`learn_${c.slug}_sticky`, feature.next) },
   });
 }
 
@@ -202,7 +211,7 @@ ${listItems(cards)}
 </main>`;
   return page({
     title: `${topic} lessons · Vyact Learn`, description, canonical: url, jsonld, body,
-    sticky: { text: 'Free money lessons + a family tracker', label: 'Get started', href: signUpUrl(`topic_${topicSlug(topic)}_sticky`, feature.next) },
+    sticky: { text: 'Free money lessons + a family tracker', label: 'Start free', href: signUpUrl(`topic_${topicSlug(topic)}_sticky`, feature.next) },
   });
 }
 
@@ -241,7 +250,7 @@ ${sections}
     title: 'Free money lessons in plain English · Vyact Learn',
     description: 'Free, plain-English money lessons for households: emergency funds, budgets, debt payoff, investing, net worth and money habits. One-minute reads, no sign-up.',
     canonical: url, jsonld, body,
-    sticky: { text: 'Lessons + a free family money tracker', label: 'Get started', href: signUpUrl('learn_index_sticky') },
+    sticky: { text: 'Lessons + a free family money tracker', label: 'Start free', href: signUpUrl('learn_index_sticky') },
   });
 }
 

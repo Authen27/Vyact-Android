@@ -1,6 +1,34 @@
 {
-  "_note": "Android Gradle Plugin + Gradle that scripts/patch-build-gradle.mjs forces onto the generated android/ project for the RELEASE build (rule R5 in ANDROID-BUILD-RULES.md). Play Console asks for AGP 9.0+. To change any of these, edit it here — nothing else — and let the R8 smoke test in android-release.yml prove the build still runs. AGP 9.0 needs Gradle 9.1.0 or newer. googleServices is the Firebase build plugin (lock-screen notifications); Capacitor's template pins 4.4.4, which predates AGP 9.",
+  "_note": "Android Gradle Plugin + Gradle that scripts/patch-build-gradle.mjs forces onto the generated android/ project for the RELEASE build (rule R5 in ANDROID-BUILD-RULES.md). Play Console asks for AGP 9.0+. To change any of these, edit it here — nothing else — and let the R8 smoke test in android-release.yml prove the build still runs. AGP 9.0 needs Gradle 9.1.0 or newer. googleServices is the Firebase build plugin (lock-screen notifications); Capacitor's template pins 4.4.4, which predates AGP 9. crashlytics (Gradle plugin) and crashlyticsSdk are the crash-report pair that scripts/setup-crashlytics.mjs adds only to a build that has Firebase's config (rule R6); bump them together.",
   "agp": "9.0.1",
   "gradle": "9.1.0",
-  "googleServices": "4.5.0"
+  "googleServices": "4.5.0",
+  "crashlytics": "3.0.8",
+  "crashlyticsSdk": "21.0.1",
+  "capacitor": {
+    "_note": "Capacitor and every plugin, at exact versions (scripts/install-capacitor.mjs installs them in all three CI jobs). Pinned to the 8.x line on 16 Dec 2026: CI used to install @latest, which would have moved a Play release to Capacitor 9 (out 4 Dec) unasked. Move to 9 deliberately: bump every entry together and let android-release.yml (verify + R8 smoke) prove it. withFirebase entries install only when the build has Firebase config (GOOGLE_SERVICES_JSON_BASE64): without it they would crash at start. artwork entries turn assets-src/ into the launcher icon and splash (install-capacitor.mjs --artwork).",
+    "always": {
+      "@capacitor/core": "8.7.1",
+      "@capacitor/android": "8.7.1",
+      "@capacitor/app": "8.1.2",
+      "@capacitor/browser": "8.0.5",
+      "@capacitor/splash-screen": "8.0.2",
+      "@capacitor/local-notifications": "8.3.1",
+      "@capacitor/preferences": "8.0.1",
+      "@capacitor/haptics": "8.0.2",
+      "@capacitor-community/in-app-review": "8.0.0"
+    },
+    "withFirebase": {
+      "@capacitor/push-notifications": "8.1.3",
+      "@capacitor-firebase/analytics": "8.7.0",
+      "@capacitor-firebase/remote-config": "8.7.0"
+    },
+    "dev": {
+      "@capacitor/cli": "8.7.1"
+    },
+    "artwork": {
+      "@capacitor/assets": "4.0.0",
+      "sharp": "0.35.6"
+    }
+  }
 }

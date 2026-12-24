@@ -297,6 +297,7 @@ describe('"Synced" names the cloud read behind the screen (FE-SYN-08)', () => {
     const slice = read('react/src/store/slices/dataSlice.ts');
     expect(slice).toMatch(/set\(\{ loading: false \}\);[\s\S]*?void get\(\)\.settleFromCloud\(\);/);
     // A switch of household starts its own clock: no time carried over from the last one.
-    expect(slice).toMatch(/set\(\{ currentHouseholdId: id, lastSyncedAt: null \}\);[\s\S]*?await get\(\)\.refresh\(\);\s*void get\(\)\.settleFromCloud\(\);/);
+    // v10.154.1: the switch also clears the old household's rows at once and shows loading until refresh lands.
+    expect(slice).toMatch(/currentHouseholdId: id, lastSyncedAt: null, loading: true,[\s\S]*?try \{ await get\(\)\.refresh\(\); \} finally \{ set\(\{ loading: false \}\); \}\s*void get\(\)\.settleFromCloud\(\);/);
   });
 });

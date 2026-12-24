@@ -7,9 +7,11 @@
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useNavigate } from 'react-router-dom';
-import { X, ArrowRight, BookOpen, ChevronUp } from 'lucide-react';
+import { X, ArrowRight, BookOpen, ChevronUp, Sparkles } from 'lucide-react';
 import type { FeedCard } from '../../lib/insightsFeed';
 import EstimatedTag from '../ui/EstimatedTag';
+import { useFocusTrap } from '../../lib/focusTrap';
+import { periodLabel } from '../../lib/format';
 
 interface Props {
   cards: FeedCard[];
@@ -28,6 +30,9 @@ const toneBg: Record<FeedCard['tone'], string> = {
 export default function ForYouReel({ cards, startIndex = 0, onClose, onOpenLearn }: Props) {
   const navigate = useNavigate();
   const scroller = useRef<HTMLDivElement>(null);
+  // v10.133.0 (Q5, FE-UIS-07): Tab stays in the reel, and closing it returns focus to the card that opened it.
+  const dialogRef = useRef<HTMLDivElement>(null);
+  useFocusTrap(dialogRef);
   const [active, setActive] = useState(startIndex);
 
   // Lock body scroll while the reel owns the screen; restore on unmount.
@@ -72,12 +77,12 @@ export default function ForYouReel({ cards, startIndex = 0, onClose, onOpenLearn
   // establishes its own stacking context via z-index, trapping any descendant
   // z-index (however high) below true siblings of <main> like MobileTabBar.
   return createPortal(
-    <div className="fixed inset-0 z-[200] bg-bg" role="dialog" aria-label="Your insights" aria-modal="true">
+    <div ref={dialogRef} tabIndex={-1} className="fixed inset-0 z-[200] bg-bg outline-none" role="dialog" aria-label="Your insights" aria-modal="true">
       {/* Cancel — always reachable */}
       <button
         onClick={onClose}
         aria-label="Close insights"
-        className="absolute top-4 right-4 z-20 w-11 h-11 rounded-full bg-ink/10 hover:bg-ink/20 text-ink flex items-center justify-center backdrop-blur-sm"
+        className="absolute top-4 right-4 z-20 w-11 h-11 rounded-full bg-ink/10 hover:bg-ink/15 text-ink flex items-center justify-center backdrop-blur-sm"
       >
         <X size={20} />
       </button>
@@ -85,7 +90,7 @@ export default function ForYouReel({ cards, startIndex = 0, onClose, onOpenLearn
       {/* Progress rail */}
       <div className="absolute top-5 left-4 z-20 flex flex-col gap-1.5">
         {Array.from({ length: total }).map((_, i) => (
-          <span key={i} className={`w-1 rounded-full transition-all ${i === active ? 'h-5 bg-coral' : 'h-2 bg-ink/20'}`} />
+          <span key={i} className={`w-1 rounded-full transition-all ${i === active ? 'h-5 bg-coral' : 'h-2 bg-ink/15'}`} />
         ))}
       </div>
 
@@ -98,11 +103,11 @@ export default function ForYouReel({ cards, startIndex = 0, onClose, onOpenLearn
         {cards.map((c, i) => (
           <section key={c.id} className={`h-full w-full snap-start flex flex-col items-center justify-center px-7 text-center bg-gradient-to-b ${toneBg[c.tone]}`}>
             <div className="text-5xl mb-5" aria-hidden>{c.emoji}</div>
-            {c.period && <p className="text-sm text-ink-dim mb-2">{c.period}</p>}
+            {c.period && <p className="text-body text-ink-dim mb-2">{periodLabel(c.period)}</p>}
             {c.estimated && <EstimatedTag confidence="estimated" title="Projection or unconfirmed inputs. Review the calculation basis." className="mb-3" />}
-            <div className="text-2xl leading-tight font-medium text-ink max-w-md [overflow-wrap:anywhere]">{c.big}</div>
-            <p className="text-[1rem] text-ink-mid mt-4 max-w-sm leading-relaxed">{c.line}</p>
-            {c.basis && <p className="text-xs text-ink-dim mt-3 max-w-md leading-relaxed">{c.basis}</p>}
+            <div className="text-headline leading-tight font-medium text-ink max-w-md [overflow-wrap:anywhere]">{c.big}</div>
+            <p className="text-lead text-ink-mid mt-4 max-w-sm leading-relaxed">{c.line}</p>
+            {c.basis && <p className="text-meta text-ink-dim mt-3 max-w-md leading-relaxed">{c.basis}</p>}
 
             <div className="flex items-center gap-2.5 mt-7">
               {(c.to || c.learnId) && (
@@ -110,15 +115,17 @@ export default function ForYouReel({ cards, startIndex = 0, onClose, onOpenLearn
                   onClick={() => { if (c.learnId) onOpenLearn(c.learnId); else if (c.to) { onClose(); navigate(c.to); } }}
                   className="btn-primary inline-flex items-center gap-1.5"
                 >
-                  {c.learnId ? <><BookOpen size={15} /> Read the idea</> : <>See the detail <ArrowRight size={15} /></>}
+                  {c.learnId ? <><BookOpen size={16} /> Read the idea</> : <>See the detail <ArrowRight size={16} /></>}
                 </button>
               )}
             </div>
 
             {i === 0 && cards.length > 1 && (
               <div className="absolute bottom-7 flex flex-col items-center text-ink-dim animate-bounce">
-                <ChevronUp size={18} className="rotate-180" />
-                <span className="font-mono text-[0.56rem] tracking-widest uppercase">Swipe up</span>
+                {/* v10.148.1 — the arrow points the way to swipe (it was rotated to point down), and the label reads in
+                    the body face, sentence case, like every other label since v10.148.0. */}
+                <ChevronUp size={20} aria-hidden data-testid="reel-swipe-hint-arrow" />
+                <span className="text-caption font-medium">Swipe up</span>
               </div>
             )}
           </section>
@@ -126,9 +133,9 @@ export default function ForYouReel({ cards, startIndex = 0, onClose, onOpenLearn
 
         {/* End panel — finite, no infinite scroll */}
         <section className="h-full w-full snap-start flex flex-col items-center justify-center px-7 text-center">
-          <div className="text-4xl mb-4" aria-hidden>✨</div>
-          <div className="display-italic text-2xl text-ink mb-2">That's your read for now</div>
-          <p className="text-[0.9rem] text-ink-mid max-w-xs mb-6">A short, finite look — not an endless scroll. Come back tomorrow for fresh insights.</p>
+          <span aria-hidden className="well w-[52px] h-[52px] !rounded-r3 inline-flex items-center justify-center text-ink-mid mb-4"><Sparkles size={22} /></span>
+          <div className="display-italic text-headline text-ink mb-2">That's your read for now</div>
+          <p className="text-lead text-ink-mid max-w-xs mb-6">A short, finite look — not an endless scroll. Come back tomorrow for fresh insights.</p>
           <button onClick={onClose} className="btn-secondary">Done</button>
         </section>
       </div>

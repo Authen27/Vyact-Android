@@ -3,9 +3,9 @@ import { POLICY_VERSION } from './Privacy';
 
 function Section({ id, title, children }: { id?: string; title: string; children: React.ReactNode }) {
   return (
-    <section id={id} className="bg-bg3 border border-line rounded-lg p-5 md:p-6 scroll-mt-20">
-      <h2 className="text-xl font-semibold text-ink mb-3">{title}</h2>
-      <div className="space-y-3 text-[0.95rem] leading-7 text-ink-mid">{children}</div>
+    <section id={id} className="bg-bg3 border border-line rounded-r3 p-5 md:p-6 scroll-mt-20">
+      <h2 className="text-title font-semibold text-ink mb-3">{title}</h2>
+      <div className="space-y-3 text-lead leading-7 text-ink-mid">{children}</div>
     </section>
   );
 }
@@ -24,11 +24,11 @@ export default function Terms() {
       <div className="flex justify-between items-start gap-4 flex-wrap">
         <div>
           <h1 className="display-italic text-4xl text-ink mb-1.5">Terms of Service</h1>
-          <p className="font-mono text-[0.6rem] tracking-[0.14em] uppercase text-ink-dim">
+          <p className="font-mono text-caption tracking-[0.14em] uppercase text-ink-dim">
             Version {POLICY_VERSION} · Effective on account sign-up
           </p>
         </div>
-        <Link to="/settings" className="text-[0.8rem] text-coral hover:underline font-medium">
+        <Link to="/settings" className="text-small text-coral hover:underline font-medium">
           Back to settings
         </Link>
       </div>

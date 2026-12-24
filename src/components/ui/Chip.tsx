@@ -15,8 +15,8 @@ interface ChipProps {
 }
 
 const base =
-  'inline-flex items-center gap-1.5 h-[34px] px-3.5 rounded-pill font-display font-semibold ' +
-  'text-[12.5px] whitespace-nowrap cursor-pointer transition-[box-shadow,color,transform] ' +
+  'inline-flex items-center gap-1.5 h-[34px] px-3.5 rounded-full font-display font-semibold ' +
+  'text-small whitespace-nowrap cursor-pointer transition-[box-shadow,color,transform] ' +
   'duration-150 select-none border-none';
 
 export default function Chip({ on, onClick, children, className = '', ariaLabel, testId }: ChipProps) {

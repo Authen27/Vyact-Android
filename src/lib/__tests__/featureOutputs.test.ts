@@ -66,7 +66,8 @@ describe('Reports, Planner, Insights and notification outputs', () => {
     expect(first).toEqual([expect.objectContaining({ amountRef: 20, title: 'Groceries at 80% of the September budget' })]);
     expect(budgetThresholdNotifs(budgets, [], [expense({ amount: 80 })], DEFAULT_PREFS, first, ctx)).toEqual([]);
     expect(budgetThresholdNotifs(budgets, [], [expense()], DEFAULT_PREFS, first, ctx))
-      .toEqual([expect.objectContaining({ amountRef: 0, title: 'Groceries at 100% of the September budget' })]);
+      // v10.148.1 — used up exactly through everyday spending: a heads-up, worded as such.
+      .toEqual([expect.objectContaining({ amountRef: 0, title: 'Groceries budget used up for September', priority: 'P2' })]);
   });
 
   it('CON-UNIT-TD39-001 · a v9.1 container budget (no category, per-category allocations) fires per LINE over its own period', () => {
@@ -88,9 +89,11 @@ describe('Reports, Planner, Insights and notification outputs', () => {
     const got = budgetThresholdNotifs(budgets, allocations, txns, DEFAULT_PREFS, [], ctx);
     expect(got.map(n => [n.title, n.body])).toEqual([
       ['Groceries at 85% of the September budget', `${fmt(30, 'USD')} left`],
-      ['Food & Dining at 130% of the September budget', `${fmt(30, 'USD')} over`],
+      ['Food & Dining is over the September budget', `${fmt(30, 'USD')} over`],
     ].map(([t, b]) => [t.replace('Food & Dining', getCat('food_dining').label), b]));
-    expect(got.every(n => n.budgetId === 'sep' && n.priority === 'P1')).toBe(true);
+    // v10.148.1 — only the overspend needs the person (P1); nearing the limit is a heads-up (P2).
+    expect(got.every(n => n.budgetId === 'sep')).toBe(true);
+    expect(got.map(n => n.priority)).toEqual(['P2', 'P1']);
     // Once per line per threshold: a second refresh raises nothing new.
     expect(budgetThresholdNotifs(budgets, allocations, txns, DEFAULT_PREFS, got, ctx)).toEqual([]);
     // A budget for another month is not checked today.

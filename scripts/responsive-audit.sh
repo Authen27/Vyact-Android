@@ -54,7 +54,7 @@ adb shell wm density 480
 sleep 2
 adb shell am start -W -a android.intent.action.VIEW -d "vyact://open/dashboard" "$PKG"
 sleep 3
-bash scripts/tap-label.sh "Ask Pip" "Ask"
+bash scripts/tap-label.sh "Ask Pip"
 sleep 2
 adb exec-out screencap -p > audit-askvyact-open.png
 adb shell input keyevent 4

@@ -1,6 +1,6 @@
 import { useEffect } from 'react';
 import { useStore } from '../../store';
-import { syncWidgets } from '../../lib/widgets';
+import { isNative } from '../../lib/native';
 
 // Pushes today's spend/income + budget-% to the native home-screen widgets
 // whenever the relevant store data changes (debounced). Renders nothing; no-op
@@ -15,8 +15,12 @@ export default function WidgetSync() {
   const rates = useStore(s => s.rates);
 
   useEffect(() => {
+    if (!isNative()) return;
     const t = setTimeout(() => {
-      void syncWidgets({ transactions, budgets, budgetAllocations, households, currentHouseholdId, baseCurrency, rates });
+      // Loaded after start-up, in the app only (GATE-06: the entry chunk stays small).
+      import('../../lib/widgets')
+        .then(({ syncWidgets }) => syncWidgets({ transactions, budgets, budgetAllocations, households, currentHouseholdId, baseCurrency, rates }))
+        .catch(e => console.warn('widget sync failed:', e));
     }, 400);
     return () => clearTimeout(t);
   }, [transactions, budgets, budgetAllocations, households, currentHouseholdId, baseCurrency, rates]);

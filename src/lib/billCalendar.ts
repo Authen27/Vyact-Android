@@ -26,14 +26,18 @@ import { loanView } from './loanSchedule';
 import { convert, today } from './format';
 import { addDaysISO, isLoanEmiSchedule, isStaleOccurrence, recurringInstanceId, ruleOf, policyOf } from './recurring';
 import { expandRRule } from './rrule';
+import { computeAccountBalance } from './accountBalance';
+import { nextDueDate, statementWindow } from './accountsView';
 
-export type BillStatus = 'posted' | 'awaiting-approval' | 'auto' | 'approval-when-due';
+export type BillStatus = 'posted' | 'awaiting-approval' | 'auto' | 'approval-when-due' | 'card-due';
 
 export interface BillOccurrence {
   /** The schedule's id; for a loan EMI, `loan:<debt id>` (see `debtId`). */
   scheduleId: string;
   /** W4g — set when this is a loan's EMI: it is paid from the loan, never approved as a schedule. */
   debtId?: string;
+  /** v10.154.1 — set when this is a credit card's bill on its due date (paid from the bank: a transfer). */
+  cardAccountId?: string;
   date: string;
   description: string;
   type: 'expense' | 'income' | 'investment' | 'transfer';
@@ -135,6 +139,29 @@ export function billCalendar(input: {
         status, actionable: due && !debt.autoRecord && row.date <= now, overdue: row.date < now,
       });
     }
+  }
+
+  // v10.154.1 (persona review; owner decision 19 Dec 2026) — each credit card's bill on its due date: what the
+  // last closed statement owed, or less if part of it is already paid. Paying a card moves money from the bank,
+  // so it is a transfer (the spending was counted when the card was used) and never adds to "outgoing".
+  for (const card of input.accounts ?? []) {
+    if (card.kind !== 'credit_card' || !card.paymentDueDay || card.isArchived) continue;
+    const due = nextDueDate(card.paymentDueDay, new Date(`${now}T12:00:00`));
+    if (due > to) continue;
+    const owedNow = Math.max(0, -computeAccountBalance(card, input.transactions, input.baseCurrency, input.rates));
+    let owed = owedNow;
+    if (card.billingCycleDay) {
+      const closedEnd = addDaysISO(statementWindow(card.billingCycleDay, new Date(`${now}T12:00:00`)).start, -1);
+      const atStatement = input.transactions.filter(transaction => transaction.date <= closedEnd);
+      owed = Math.min(owedNow, Math.max(0, -computeAccountBalance(card, atStatement, input.baseCurrency, input.rates)));
+    }
+    owed = round2(owed);
+    if (owed <= 0) continue;
+    items.push({
+      scheduleId: `card:${card.id}`, cardAccountId: card.id, date: due, description: `${card.name} bill`,
+      type: 'transfer', category: '', amount: owed, currency: input.baseCurrency, baseAmount: owed,
+      status: 'card-due', actionable: false, overdue: false,
+    });
   }
 
   items.sort((left, right) => left.date.localeCompare(right.date) || left.description.localeCompare(right.description));

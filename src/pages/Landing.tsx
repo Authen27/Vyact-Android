@@ -12,13 +12,27 @@ import { useEffect, useState } from 'react';
 import { useStore } from '../store';
 import { isCloudEnabled } from '../lib/supabase';
 import { track } from '../lib/analytics';
-import LandingView from './LandingView';
+import LandingView, { type LandingVariant } from './LandingView';
+
+/**
+ * v10.152.0 — which landing A/B page this visitor has: the one middleware.js served (landing-b.html sets
+ * window.__vyLV), else the vy_lv cookie it set (an in-app return to "/"), else A. Keeps the app from redrawing a
+ * B visitor's page as A when it boots.
+ */
+export function landingVariant(): LandingVariant {
+  if (typeof window === 'undefined') return 'a';
+  const w = (window as unknown as { __vyLV?: string }).__vyLV;
+  if (w === 'a' || w === 'b') return w;
+  const m = /(?:^|;\s*)vy_lv=(a|b)\b/.exec(typeof document !== 'undefined' ? document.cookie : '');
+  return m ? (m[1] as LandingVariant) : 'a';
+}
 
 type LandingWindow = { __vyLandingLive?: boolean; __vyPromo?: 'play' };
 
 export default function Landing() {
   const session = useStore(s => s.session);
   const cloudMode = isCloudEnabled();
+  const [variant] = useState(landingVariant);
   // v10.108.0 — a tap on the promo poster before the app was up was handled by landing.html's boot
   // script (it counted the play and set __vyPromo). The app redraws #root on boot, so the player starts
   // here, once, rather than in the pre-rendered markup that the redraw would throw away.
@@ -33,7 +47,8 @@ export default function Landing() {
     <LandingView
       cloudMode={cloudMode}
       signedIn={cloudMode && !!session}
-      onCta={placement => track('landing_cta_click', { placement, page: '/' })}
+      variant={variant}
+      onCta={placement => track('landing_cta_click', { placement, page: '/', variant })}
       promoPlaying={promoPlaying}
       onPlayPromo={() => {
         if (promoPlaying) return;

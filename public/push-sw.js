@@ -8,12 +8,16 @@
  */
 /* global self, URL */
 
+// v10.149.0 (interaction audit #6) — capture from the lock screen: the kinds where logging a spend is the natural
+// next step carry an "Add expense" button (where the platform shows buttons; tapping the body still opens the alert).
+var ADD_EXPENSE_TYPES = ['budget_threshold', 'recurring_reminder'];
+
 function safeUrl(u) {
   return typeof u === 'string' && u.charAt(0) === '/' && u.charAt(1) !== '/' ? u : '/';
 }
 
 self.addEventListener('push', function (event) {
-  var d = {};
+  var d;
   try { d = event.data ? event.data.json() : {}; } catch { d = { body: event.data ? event.data.text() : '' }; }
   var title = d.title || 'Vyact';
   event.waitUntil(self.registration.showNotification(title, {
@@ -22,12 +26,14 @@ self.addEventListener('push', function (event) {
     badge: '/icons/badge-96.png',
     tag: d.tag || undefined,
     data: { url: safeUrl(d.url) },
+    actions: ADD_EXPENSE_TYPES.indexOf(d.type) >= 0 ? [{ action: 'add-expense', title: 'Add expense' }] : [],
   }));
 });
 
 self.addEventListener('notificationclick', function (event) {
   event.notification.close();
-  var target = new URL(safeUrl(event.notification.data && event.notification.data.url), self.location.origin).href;
+  var path = event.action === 'add-expense' ? '/transactions/new' : safeUrl(event.notification.data && event.notification.data.url);
+  var target = new URL(path, self.location.origin).href;
   event.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(function (wins) {
     for (var i = 0; i < wins.length; i++) {
       var w = wins[i];

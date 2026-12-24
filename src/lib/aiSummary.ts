@@ -5,14 +5,14 @@
 // Only categories + amounts + date ranges + aggregates.
 
 import type {
-  Transaction, Budget, BudgetAllocation, Goal, Debt, Asset, Account, Profile, ExchangeRates,
+  Transaction, Budget, BudgetAllocation, Goal, Debt, Asset, Account, Profile, ExchangeRates, RecurringSchedule,
 } from '../types';
 import {
   monthlyData,
   spendByCategory, reportableTxns,
 } from './calculations';
-import { budgetLinesNow } from './budgetProgress';
-import { computeNetWorth, cardDues } from './netWorth';
+import { budgetLinesNow, monthOutlook } from './budgetProgress';
+import { computeNetWorth, cardDues, borrowingToAssetsPct } from './netWorth';
 import { computeAccountBalance } from './accountBalance';
 import { monthsOfCover, spendBaseline, type ClassificationMap } from './spendBaseline';
 import { convert } from './format';
@@ -48,6 +48,11 @@ export interface SpendBasis {
   averageMonthly: number;
   averageEssential: number;
   averageDiscretionary: number;
+  /** v10.153.0 — the runway's monthly outflow: spending + full loan payments (owner decision 19 Dec 2026). */
+  averageCommitted: number;
+  averageEssentialCommitted: number;
+  /** Days of entries behind a first-month figure (0 once a completed month exists). */
+  dataDays: number;
 }
 
 /**
@@ -66,6 +71,9 @@ export function spendBasis(
     averageMonthly: b.averageMonthly,
     averageEssential: b.averageEssential,
     averageDiscretionary: b.averageDiscretionary,
+    averageCommitted: b.averageCommitted,
+    averageEssentialCommitted: b.averageEssentialCommitted,
+    dataDays: b.dataDays,
   };
 }
 
@@ -84,6 +92,13 @@ export interface SafeSummary {
     income: number;
     expense: number;
     netSavingsRate: number;              // 0..1
+    /** v10.148.0 (design audit H1) — the rate the month heads for (0..1): income so far against spending so
+     *  far plus bills still due plus everyday spending at its daily rate (monthOutlook). Early in a month
+     *  `netSavingsRate` reads near-total because most spending hasn't happened; this does not. */
+    projectedSavingsRate: number;
+    /** Spending projected to month-end (monthOutlook.projected), and the bills still due within it. */
+    projectedExpense: number;
+    billsDue: number;
     topCategories: { category: string; amount: number }[];
   };
   trend6m: { monthKey: string; income: number; expense: number }[];
@@ -120,6 +135,11 @@ export interface SafeSummary {
      * overstates it by exactly the bill.
      */
     cardDues: number;
+    /**
+     * v10.155.0 (F1) — the part of `liquidAssets` that is money set aside (`computeNetWorth().setAsideHeld`). Free to
+     * spend is `freeToSpend(netWorth, cardDues)` = liquidAssets − setAsideHeld − cardDues; cover still counts it all.
+     */
+    setAsideHeld: number;
   };
   /** v10.38 — the ONE spend baseline every cover/floor figure divides by. */
   spendBasis: SpendBasis;
@@ -191,10 +211,14 @@ export function buildSafeSummary(
   tz?: string | null,
   /** Track E, E4 — the live need/want map (`useCategoryClassifications` / the server's rows). */
   classifications?: ClassificationMap,
+  /** v10.148.0 — the household's schedules, for the bills still due this month (monthOutlook). */
+  schedules: RecurringSchedule[] = [],
 ): SafeSummary {
   const cur = profile.baseCurrency;
   const mk = nowMonthKey(tz);
   const month = monthlyData(txns, mk, cur, rates);
+  const outlook = monthOutlook({ transactions: txns, schedules, debts, baseCurrency: cur, rates, now: today(tz) });
+  const projectedExpense = month.expense + Math.max(0, outlook.projected - outlook.spent);
   // Audit F3 — the assistant's net worth comes from the SAME canonical
   // projection the Dashboard and Net Worth pages render (live account balances
   // on both sides, unlinked assets/debts, receivables excluded), not the
@@ -208,8 +232,9 @@ export function buildSafeSummary(
   // disagreed with the floor every other seam used.
   // Track E, E4 (E-9) — both labelled figures, rounded once, by the helper every screen uses.
   const basis = spendBasis(txns, cur, rates, { classifications, tz });
-  const liquidityMonths = monthsOfCover(liquid, basis.averageMonthly) ?? 0;
-  const essentialMonths = monthsOfCover(liquid, basis.averageEssential);
+  // v10.153.0 (owner decision 19 Dec 2026): months covered = liquid ÷ (spending + full loan payments).
+  const liquidityMonths = monthsOfCover(liquid, basis.averageCommitted) ?? 0;
+  const essentialMonths = monthsOfCover(liquid, basis.averageEssentialCommitted);
 
   // Top 5 expense categories this month — by category id only (no merchants)
   const spend = spendByCategory(txns, mk, cur, rates);
@@ -278,6 +303,9 @@ export function buildSafeSummary(
       income: round2(month.income),
       expense: round2(month.expense),
       netSavingsRate: month.income > 0 ? round2((month.income - month.expense) / month.income) : 0,
+      projectedSavingsRate: month.income > 0 ? round2((month.income - projectedExpense) / month.income) : 0,
+      projectedExpense: round2(projectedExpense),
+      billsDue: outlook.billsDue,
       topCategories,
     },
     trend6m,
@@ -288,15 +316,18 @@ export function buildSafeSummary(
       liquidAssets: round2(liquid),
       liquidityMonths,
       essentialMonths,
-      debtToAssetPct: ta > 0 ? round2(tl / ta * 100) : 0,
+      // v10.153.0: borrowing only — this month's card bills are kept apart (cardDues).
+      debtToAssetPct: borrowingToAssetsPct(ta, tl, cardDues(nwProjection)),
       cardDues: cardDues(nwProjection),
+      setAsideHeld: nwProjection.setAsideHeld,
     },
     spendBasis: basis,
     // The SAME rows the projection totalled, so a breakdown can never disagree with
     // the total it decomposes (asserted by askVyactFacts).
     holdings: nwProjection.assetRows.map(r => ({
       name: r.name,
-      source: r.source === 'asset' ? 'asset' as const : 'account' as const,
+      // Owed to you (Q6) is an asset the household holds, not an account.
+      source: r.source === 'account' ? 'account' as const : 'asset' as const,
       liquidity: (r.liquidity ?? 'liquid') as 'liquid' | 'short' | 'long',
       value: round2(r.value),
     })),

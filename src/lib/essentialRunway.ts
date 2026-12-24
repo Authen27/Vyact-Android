@@ -54,7 +54,8 @@ export function essentialRunway(input: {
   if (basis.partialMonthOnly) {
     return { status: 'no-baseline', baselineMonths, averageEssential: null, liquidAssets, months: null };
   }
-  const months = monthsOfCover(liquidAssets, basis.averageEssential);
+  // v10.153.0: essentials + full loan payments (owner decision 19 Dec 2026).
+  const months = monthsOfCover(liquidAssets, basis.averageEssentialCommitted);
   if (months == null) {
     return { status: 'no-essential-spend', baselineMonths, averageEssential: basis.averageEssential, liquidAssets, months: null };
   }

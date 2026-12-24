@@ -1,6 +1,7 @@
 import { useState, useEffect, type ReactNode } from 'react';
+import { haptic, hapticsOn, setHapticsOn } from '../lib/haptics';
 import { Link, useNavigate } from 'react-router-dom';
-import { Download, FileText, Clipboard, ShieldAlert, Cloud, Trash2, PauseCircle, XOctagon } from 'lucide-react';
+import { Download, FileText, Clipboard, ShieldAlert, Cloud, Trash2, PauseCircle, XOctagon, User, Mail, CalendarDays, Compass, Contrast, Bell, Globe, MessageCircle, KeyRound, BarChart3, Activity, Vibrate } from 'lucide-react';
 import { useStore } from '../store';
 import { useTranslation, useFollowedField } from '../hooks';
 import { fmt, today } from '../lib/format';
@@ -31,11 +32,18 @@ import { canEditHouseholdRow } from '../lib/permissions';
 import PageHead from '../components/ui/PageHead';
 import { askSheet, confirmSheet } from '../lib/confirmSheet';
 import { deactivateRequest, deleteAccountRequest, eraseDataRequest, verificationCodeRequest } from '../lib/confirmCopy';
+import { parseAmount } from '../lib/amountInput';
+import PipTranscriptToggle from '../components/chat/PipTranscriptToggle';
+import { SettingsShape, type SectionLink } from '../components/layout/PageShapes';
+import CrashReportsCard from '../components/settings/CrashReportsCard'; // ANDROID-OVERLAY — renders nothing outside the Android app
+import SmsDetectionCard from '../components/settings/SmsDetectionCard'; // ANDROID-OVERLAY — renders nothing outside the SMS sideload build
+import ExperimentsCard from '../components/settings/ExperimentsCard'; // ANDROID-OVERLAY — Firebase A/B tester panel, tester build only
 
+// v10.148.0 (design audit M7) — the themes by what they are, not their design-system names (Nocturne, Mist).
 const THEMES: { key: Theme; label: string; desc: string }[] = [
-  { key: 'dark',   label: 'Nocturne',   desc: 'Aurora dark — default' },
-  { key: 'warm',   label: 'Mist',       desc: 'Aurora light' },
-  { key: 'system', label: 'System',     desc: 'Follow OS preference' },
+  { key: 'dark',   label: 'Dark',       desc: 'The default' },
+  { key: 'warm',   label: 'Light',      desc: 'Bright backgrounds' },
+  { key: 'system', label: 'System',     desc: 'Follows your device' },
 ];
 
 const DATE_FORMATS: { key: Profile['dateFormat']; label: string; example: string }[] = [
@@ -60,15 +68,15 @@ function SettingRow({ icon, label, value, open, onToggle, children, id }: {
         className="w-full flex items-center gap-3 px-3.5 py-3 text-left border-none cursor-pointer bg-transparent"
       >
         <span
-          className="w-7 h-7 rounded-full flex items-center justify-center text-[13px] flex-shrink-0"
+          className="w-7 h-7 rounded-full flex items-center justify-center text-small flex-shrink-0 text-ink-mid"
           style={{ background: 'var(--canvas)', boxShadow: 'var(--neu-sm)' }}
         >
           {icon}
         </span>
-        <span className="flex-1 text-[0.86rem] text-ink font-medium truncate">{label}</span>
-        {value && <span className="text-[12px] text-ink-dim whitespace-nowrap truncate max-w-[45%]">{value}</span>}
+        <span className="flex-1 text-body text-ink font-medium truncate">{label}</span>
+        {value && <span className="text-meta text-ink-dim whitespace-nowrap truncate max-w-[45%]">{value}</span>}
         <span
-          className="text-ink-dim text-lg leading-none flex-shrink-0"
+          className="text-ink-dim text-lead leading-none flex-shrink-0"
           style={{ transform: open ? 'rotate(90deg)' : 'none', transition: 'transform .15s ease' }}
           aria-hidden
         >
@@ -84,11 +92,11 @@ function SettingRow({ icon, label, value, open, onToggle, children, id }: {
 function SettingLinkRow({ icon, label, value, to }: { icon: ReactNode; label: string; value?: string; to: string }) {
   return (
     <Link to={to} className="w-full flex items-center gap-3 px-3.5 py-3 text-left">
-      <span className="w-7 h-7 rounded-full flex items-center justify-center text-[13px] flex-shrink-0"
+      <span className="w-7 h-7 rounded-full flex items-center justify-center text-small flex-shrink-0 text-ink-mid"
         style={{ background: 'var(--canvas)', boxShadow: 'var(--neu-sm)' }}>{icon}</span>
-      <span className="flex-1 text-[0.86rem] text-ink font-medium truncate">{label}</span>
-      {value && <span className="text-[12px] text-ink-dim whitespace-nowrap">{value}</span>}
-      <span className="text-ink-dim text-lg leading-none flex-shrink-0" aria-hidden>›</span>
+      <span className="flex-1 text-body text-ink font-medium truncate">{label}</span>
+      {value && <span className="text-meta text-ink-dim whitespace-nowrap">{value}</span>}
+      <span className="text-ink-dim text-lead leading-none flex-shrink-0" aria-hidden>›</span>
     </Link>
   );
 }
@@ -106,9 +114,19 @@ function ThemePreview({ theme }: { theme: 'dark' | 'warm' }) {
   );
 }
 
+/** The groups the section menu jumps to (Connections only shows when signed in, so it is not listed). */
+const SETTINGS_SECTIONS: SectionLink[] = [
+  { id: 'settings-profile', label: 'Profile' },
+  { id: 'settings-preferences', label: 'Preferences' },
+  { id: 'settings-data-security', label: 'Data & security' },
+  { id: 'settings-about', label: 'About' },
+  { id: 'settings-danger-zone', label: 'Danger zone' },
+];
+const groupId = (caption: string) => 'settings-' + caption.toLowerCase().replace(/&/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+
 function SettingsGroup({ caption, danger, children }: { caption: string; danger?: boolean; children: ReactNode }) {
   return (
-    <div>
+    <div id={groupId(caption)} className="scroll-mt-[130px]">
       <div className="mono-label mb-1.5 px-1">{caption}</div>
       <div
         className="rounded-r3 divide-y divide-line overflow-hidden mb-4"
@@ -147,7 +165,7 @@ export default function Settings() {
   const [deactivating, setDeactivating] = useState(false);
   const [deleting, setDeleting] = useState(false);
 
-  // Sends a 6-digit code to the account's own email and blocks until the
+  // Sends a code to the account's own email and blocks until the
   // user enters it correctly. Every irreversible Danger Zone action must
   // pass this before it runs — a warm/idle browser session alone is not
   // sufficient proof the request is really coming from the account holder.
@@ -159,7 +177,8 @@ export default function Settings() {
       toast(`Could not send verification code: ${(e as Error).message}`, 'error');
       return false;
     }
-    // Aurora 4.0 CF17 — a proper 6-digit field with Resend, not a browser prompt.
+    // Aurora 4.0 CF17 — a proper code field with Resend, not a browser prompt. Accepts 6–10 digits (v10.157.0:
+    // Supabase sends 8, and the old 6-digit field cut them short, so erase/deactivate/delete never verified).
     const { ok, value: code } = await askSheet(verificationCodeRequest({
       email, action: actionLabel,
       resend: async () => {
@@ -331,7 +350,7 @@ export default function Settings() {
   }
 
   async function saveDebtPrefs() {
-    const ep = parseFloat(extraPay);
+    const ep = parseAmount(extraPay);
     await updateProfile({ extraPayment: isNaN(ep) ? 0 : ep });
     followExtraPay();
     toast('Debt preferences saved', 'success');
@@ -355,11 +374,13 @@ export default function Settings() {
     <div className="ui-pilot">
       <PageHead title={t('settings')} />
 
+      {/* v10.148.0 (desktop templates) — a section menu beside one 720px column from 1024px up; phones keep the column. */}
+      <SettingsShape navLabel="Settings sections" sections={SETTINGS_SECTIONS}>
       <div className="space-y-4">
 
         {/* ── Profile (Aurora 4.0 ST1): a group of rows like the rest of the page, each with its editor ── */}
         <SettingsGroup caption="Profile">
-          <SettingRow icon="👤" label="Display name" value={profile.name || undefined}
+          <SettingRow icon={<User size={14} aria-hidden />} label="Display name" value={profile.name || undefined}
             open={openRow === 'name'} onToggle={() => toggleRow('name')}>
             <div className="px-3.5 pb-3">
               <label htmlFor="settings-display-name" className="mono-label mb-1.5 block">Display Name</label>
@@ -373,22 +394,22 @@ export default function Settings() {
             </div>
           </SettingRow>
 
-          <SettingRow icon="✉️" label="Email"
+          <SettingRow icon={<Mail size={14} aria-hidden />} label="Email"
             value={userEmail ? (cloudEnabled && session ? `${userEmail} · ${emailVerified ? 'verified' : 'not verified'}` : userEmail) : '—'}
             open={openRow === 'email'} onToggle={() => toggleRow('email')}>
             <div className="px-3.5 pb-3 space-y-2">
-              <p id="settings-email" className="text-[0.9rem] text-ink break-all">{userEmail || '—'}</p>
-              <p className="text-[12px] text-ink-dim">Your sign-in address. It is shown here, not changed here.</p>
+              <p id="settings-email" className="text-lead text-ink break-all">{userEmail || '—'}</p>
+              <p className="text-meta text-ink-dim">Your sign-in address. It is shown here, not changed here.</p>
               {cloudEnabled && session && (
                 <div className="flex items-center justify-between gap-3 well px-4 py-3">
                   <div className="flex items-center gap-2.5 flex-wrap">
-                    <span className="text-[12px] font-medium px-2 py-0.5 rounded-full"
+                    <span className="text-meta font-medium px-2 py-0.5 rounded-full"
                       style={emailVerified
-                        ? { background: 'color-mix(in srgb, hsl(var(--sage)) 14%, transparent)', color: 'var(--good-text)' }
-                        : { background: 'color-mix(in srgb, hsl(var(--honey)) 14%, transparent)', color: 'var(--warn-text)' }}>
+                        ? { background: 'color-mix(in srgb, hsl(var(--sage)) 10%, transparent)', color: 'var(--good-text)' }
+                        : { background: 'color-mix(in srgb, hsl(var(--honey)) 10%, transparent)', color: 'var(--warn-text)' }}>
                       {emailVerified ? 'Email verified' : 'Verification pending'}
                     </span>
-                    <span className="text-[0.78rem] text-ink-mid">
+                    <span className="text-small text-ink-mid">
                       {emailVerified
                         ? 'Password recovery is enabled.'
                         : 'You have full access — verifying enables password recovery.'}
@@ -404,7 +425,7 @@ export default function Settings() {
             </div>
           </SettingRow>
 
-          <SettingRow icon="📅" label="Date format" value={DATE_FORMATS.find(df => df.key === profile.dateFormat)?.example}
+          <SettingRow icon={<CalendarDays size={14} aria-hidden />} label="Date format" value={DATE_FORMATS.find(df => df.key === profile.dateFormat)?.example}
             open={openRow === 'date'} onToggle={() => toggleRow('date')}>
             <div className="px-3.5 pb-3">
               <label htmlFor="settings-date-format" className="mono-label mb-1.5 block">Date Format</label>
@@ -417,7 +438,7 @@ export default function Settings() {
             </div>
           </SettingRow>
 
-          <SettingLinkRow icon="🧭" label={profile.onboardedAt ? 'Re-run the setup wizard' : 'Run the setup wizard'} to="/onboarding" />
+          <SettingLinkRow icon={<Compass size={14} aria-hidden />} label={profile.onboardedAt ? 'Re-run the setup wizard' : 'Run the setup wizard'} to="/onboarding" />
         </SettingsGroup>
 
         {/* ── Connections (Aurora 4.0 ST2): WhatsApp is a row, not a standalone panel. Cloud only. ── */}
@@ -432,7 +453,7 @@ export default function Settings() {
 
         {/* ── Preferences (board E · .set-group grouped list) ── */}
         <SettingsGroup caption="Preferences">
-          <SettingRow icon="◐" label="Appearance" value={THEMES.find(th => th.key === theme)?.label}
+          <SettingRow icon={<Contrast size={14} aria-hidden />} label="Appearance" value={THEMES.find(th => th.key === theme)?.label}
             open={openRow === 'appearance'} onToggle={() => toggleRow('appearance')}>
             <div className="px-3.5 pb-3 grid sm:grid-cols-3 gap-3">
               {THEMES.map(th => {
@@ -446,22 +467,37 @@ export default function Settings() {
                         ? <><div className="w-1/2"><ThemePreview theme="dark" /></div><div className="w-1/2"><ThemePreview theme="warm" /></div></>
                         : <ThemePreview theme={th.key === 'warm' ? 'warm' : 'dark'} />}
                     </div>
-                    <div className="text-[0.86rem] font-display font-semibold text-ink mb-0.5">{th.label}</div>
-                    <div className="text-[12px] text-ink-dim">{th.desc}</div>
-                    {on && <div className="mt-2 text-[12px] font-medium" style={{ color: 'var(--accent-text)' }}>Active</div>}
+                    <div className="text-body font-display font-semibold text-ink mb-0.5">{th.label}</div>
+                    <div className="text-meta text-ink-dim">{th.desc}</div>
+                    {on && <div className="mt-2 text-meta font-medium" style={{ color: 'var(--accent-text)' }}>Active</div>}
                   </button>
                 );
               })}
             </div>
           </SettingRow>
 
-          <SettingRow icon="🔔" label="Notifications" id="notifications"
+          {/* v10.149.0 (interaction audit #2) — the one switch for the phone's light vibrations (lib/haptics). */}
+          <label className="flex items-center gap-3 px-3.5 py-3 cursor-pointer">
+            <span className="w-7 h-7 rounded-full flex items-center justify-center text-small flex-shrink-0 text-ink-mid"
+              style={{ background: 'var(--canvas)', boxShadow: 'var(--neu-sm)' }}>
+              <Vibrate size={14} aria-hidden />
+            </span>
+            <span className="flex-1 min-w-0">
+              <span className="block text-body text-ink font-medium">Vibration</span>
+              <span className="block text-meta text-ink-dim mt-0.5">A light buzz when you add, save or miss something, on phones that can.</span>
+            </span>
+            <input type="checkbox" defaultChecked={hapticsOn()} aria-label="Vibration"
+              onChange={e => { setHapticsOn(e.target.checked); if (e.target.checked) haptic('tap'); }}
+              className="accent-coral w-[18px] h-[18px] flex-shrink-0" />
+          </label>
+
+          <SettingRow icon={<Bell size={14} aria-hidden />} label="Notifications" id="notifications"
             open={openRow === 'notifications'} onToggle={() => toggleRow('notifications')}>
             <div className="px-3.5 pb-3 space-y-5">
               <label className="flex items-center justify-between gap-3 cursor-pointer">
                 <div>
-                  <div className="text-sm font-semibold text-ink">All notifications</div>
-                  <div className="text-[0.76rem] text-ink-dim mt-0.5">Master switch — turns every alert on or off.</div>
+                  <div className="text-body font-semibold text-ink">All notifications</div>
+                  <div className="text-meta text-ink-dim mt-0.5">Master switch — turns every alert on or off.</div>
                 </div>
                 <input
                   type="checkbox"
@@ -483,7 +519,7 @@ export default function Settings() {
                           key={ty}
                           className={`flex items-center justify-between gap-3 px-3.5 py-2.5 ${i > 0 ? 'border-t border-line' : ''} ${locked ? 'opacity-60' : 'cursor-pointer'}`}
                         >
-                          <span className="text-[0.84rem] text-ink">
+                          <span className="text-body text-ink">
                             {NOTIF_TYPE_LABEL[ty]}
                             {locked && <span className="mono-label ml-2 text-ink-dim">always on</span>}
                           </span>
@@ -515,7 +551,7 @@ export default function Settings() {
                       onChange={e => updateNotificationPrefs({ quietEnd: e.target.value })} />
                   </div>
                 </div>
-                <p className="text-[0.74rem] text-ink-dim mt-1.5">
+                <p className="text-meta text-ink-dim mt-1.5">
                   Informational alerts are held during quiet hours; action-required alerts still badge the bell.
                 </p>
               </div>
@@ -536,20 +572,22 @@ export default function Settings() {
             </div>
           </SettingRow>
 
-          <SettingRow icon="🌐" label="Language & currency" value={`${profile.language.toUpperCase()} · ${profile.baseCurrency}`}
+          <SettingRow icon={<Globe size={14} aria-hidden />} label="Language & currency" value={`${profile.language.toUpperCase()} · ${profile.baseCurrency}`}
             open={openRow === 'language'} onToggle={() => toggleRow('language')}>
             <div className="px-3.5 pb-3 grid sm:grid-cols-2 gap-4">
               <div>
                 <label htmlFor="settings-language" className="mono-label mb-1.5 block">Language</label>
-                <Select id="settings-language" value={profile.language} disabled={!canEditHousehold}
+                {/* v10.133.0 (Q5, INT-HH-08): everyone picks their own language; it is saved on their profile. */}
+                <Select id="settings-language" value={profile.language}
                   onChange={e => updateProfile({ language: e.target.value })}>
                   {Object.keys(LOCALES).map(k => (
                     <option key={k} value={k}>{languageOptionLabel(k)}</option>
                   ))}
                 </Select>
                 {/* W8a (FE-UIS-15): only English is complete; the rest translate the navigation. */}
+                <p className="text-meta text-ink-dim mt-1.5">Yours only: it changes Vyact for you, not for the rest of the household.</p>
                 {!FULLY_TRANSLATED.has(profile.language) && (
-                  <p className="text-[0.75rem] text-ink-dim mt-1.5">Preview: only the navigation is translated so far; the rest of the app stays in English.</p>
+                  <p className="text-meta text-ink-dim mt-1.5">Preview: only the navigation is translated so far; the rest of the app stays in English.</p>
                 )}
               </div>
               <div>
@@ -561,10 +599,10 @@ export default function Settings() {
                   ))}
                 </Select>
                 {/* W3b (owner decision D14): one currency per household; changing it changes the symbol only. */}
-                <p className="text-[0.74rem] text-ink-dim mt-1.5">
+                <p className="text-meta text-ink-dim mt-1.5">
                   Every amount in this household is in this currency. Changing it changes the symbol only; amounts are not converted.
                 </p>
-                {!canEditHousehold && <p className="text-[0.74rem] text-ink-dim mt-1">{ownerOnlyNote}</p>}
+                {!canEditHousehold && <p className="text-meta text-ink-dim mt-1">{ownerOnlyNote}</p>}
               </div>
               <div className="sm:col-span-2">
                 <label htmlFor="settings-number-system" className="mono-label mb-1.5 block">Number System</label>
@@ -573,22 +611,42 @@ export default function Settings() {
                   <option value="western">Western — K (thousand) · M (million) · B (billion) · T (trillion)</option>
                   <option value="indian">Indian — K (thousand) · L (lakh = 1,00,000) · Cr (crore = 1,00,00,000)</option>
                 </Select>
-                <p className="text-[0.74rem] text-ink-dim mt-1.5">
+                <p className="text-meta text-ink-dim mt-1.5">
                   Used when large amounts are compacted (KPI tiles, summary rows, charts).
                 </p>
               </div>
             </div>
           </SettingRow>
 
-          <SettingRow icon="⬇️" label="Debt preferences" value={profile.payoffStrategy === 'avalanche' ? 'Avalanche' : 'Snowball'}
+          {/* v10.135.0 (Track Q7; owner, 20 Oct 2026: "remembered preferences"): yours, on every device. */}
+          {isCloudEnabled() && (
+            <SettingRow icon={<MessageCircle size={14} aria-hidden />} label="Pip's answers" value={profile.pipAnswerLength === 'detailed' ? 'Detailed' : 'Short'}
+              open={openRow === 'pip'} onToggle={() => toggleRow('pip')}>
+              <div className="px-3.5 pb-3">
+                <label htmlFor="settings-pip-length" className="mono-label mb-1.5 block">Answer length</label>
+                <Select id="settings-pip-length" value={profile.pipAnswerLength === 'detailed' ? 'detailed' : 'short'}
+                  onChange={e => updateProfile({ pipAnswerLength: e.target.value === 'detailed' ? 'detailed' : 'short' })}>
+                  <option value="short">Short — the answer first, in a few sentences</option>
+                  <option value="detailed">Detailed — up to seven sentences, with the reasons</option>
+                </Select>
+                <p className="text-meta text-ink-dim mt-1.5">
+                  Yours only, on every device. Pip answers in your language above; WhatsApp answers stay short and in English.
+                </p>
+                <PipTranscriptToggle />
+              </div>
+            </SettingRow>
+          )}
+
+          <SettingRow icon={<Download size={14} aria-hidden />} label="Debt preferences" value={profile.payoffStrategy === 'avalanche' ? 'Highest interest first' : 'Smallest balance first'}
             open={openRow === 'debt'} onToggle={() => toggleRow('debt')}>
             <div className="px-3.5 pb-3 grid sm:grid-cols-2 gap-4">
               <div>
                 <label htmlFor="settings-payoff" className="mono-label mb-1.5 block">Payoff Strategy</label>
                 <Select id="settings-payoff" value={profile.payoffStrategy} disabled={!canEditHousehold}
                   onChange={e => updateProfile({ payoffStrategy: e.target.value as Profile['payoffStrategy'] })}>
-                  <option value="avalanche">Avalanche — highest APR first (saves money)</option>
-                  <option value="snowball">Snowball — smallest balance first (motivation)</option>
+                  {/* v10.148.0 (M7) — plain words first; the method's name after, for people who know it. */}
+                  <option value="avalanche">Highest interest first — saves the most (avalanche)</option>
+                  <option value="snowball">Smallest balance first — quick wins (snowball)</option>
                 </Select>
               </div>
               <div>
@@ -599,63 +657,64 @@ export default function Settings() {
               <div className="sm:col-span-2 flex justify-end">
                 {canEditHousehold
                   ? <button className="btn-primary" onClick={saveDebtPrefs}>Save Preferences</button>
-                  : <p className="text-[0.74rem] text-ink-dim">{ownerOnlyNote}</p>}
+                  : <p className="text-meta text-ink-dim">{ownerOnlyNote}</p>}
               </div>
             </div>
           </SettingRow>
+          <SmsDetectionCard /> {/* ANDROID-OVERLAY */}
         </SettingsGroup>
 
         {/* ── Data & security (board E · .set-group grouped list) ── */}
         <SettingsGroup caption="Data & security">
-          <SettingRow icon="☁️" label="Sync & backup" value="JSON · CSV"
+          <SettingRow icon={<Cloud size={14} aria-hidden />} label="Backup & export" value="Files you keep"
             open={openRow === 'sync'} onToggle={() => toggleRow('sync')}>
             <div className="px-3.5 pb-3 space-y-4">
               {!cloudEnabled && (
-                <div className="rounded-md border border-line px-4 py-3 text-[0.84rem] text-ink">
+                <div className="rounded-r2 border border-line px-4 py-3 text-body text-ink">
                   Cloud not configured. Running locally only. Your data lives in this browser — download a backup to keep a copy.
                 </div>
               )}
               {cloudEnabled && (
-                <div className="flex items-center gap-2.5 bg-sage/10 border border-sage/30 rounded-md px-4 py-3">
+                <div className="flex items-center gap-2.5 bg-sage/10 border border-sage/30 rounded-r2 px-4 py-3">
                   <Cloud size={16} className="text-sage flex-shrink-0" />
-                  <span className="text-[0.84rem] text-ink">Cloud sync is active — data syncs automatically with Supabase.</span>
+                  <span className="text-body text-ink">Cloud sync is active — data syncs automatically with Supabase.</span>
                 </div>
               )}
-              <div className="flex items-start gap-2.5 rounded-md border border-honey/40 bg-honey/10 px-4 py-3 text-[0.82rem] leading-relaxed text-ink">
+              <div className="flex items-start gap-2.5 rounded-r2 border border-honey/40 bg-honey/10 px-4 py-3 text-small leading-relaxed text-ink">
                 <ShieldAlert size={16} className="text-honey flex-shrink-0 mt-0.5" />
                 <span>Exported files can leave the app and any destructive data-reset workflow should be triggered only from Settings after an explicit review. Treat these actions as sensitive and verify the destination before continuing.</span>
               </div>
               <div className="grid sm:grid-cols-3 gap-3">
                 <button className="btn-secondary flex flex-col items-center justify-center gap-2 py-5 h-auto" onClick={downloadBackup}>
-                  <Download size={20} strokeWidth={1.6} />
-                  <span className="text-[13px] font-medium">Download Backup</span>
-                  <span className="text-[12px] text-ink-dim">JSON snapshot</span>
+                  <Download size={20} />
+                  <span className="text-small font-medium">Download Backup</span>
+                  <span className="text-meta text-ink-dim">JSON snapshot</span>
                 </button>
                 <button className="btn-secondary flex flex-col items-center justify-center gap-2 py-5 h-auto" onClick={exportCSV}>
-                  <FileText size={20} strokeWidth={1.6} />
-                  <span className="text-[13px] font-medium">Export CSV</span>
-                  <span className="text-[12px] text-ink-dim">Transactions</span>
+                  <FileText size={20} />
+                  <span className="text-small font-medium">Export CSV</span>
+                  <span className="text-meta text-ink-dim">Transactions</span>
                 </button>
                 <button className="btn-secondary flex flex-col items-center justify-center gap-2 py-5 h-auto"
                   onClick={() => void copyBackup()}>
-                  <Clipboard size={20} strokeWidth={1.6} />
-                  <span className="text-[13px] font-medium">Copy to Clipboard</span>
-                  <span className="text-[12px] text-ink-dim">Full backup</span>
+                  <Clipboard size={20} />
+                  <span className="text-small font-medium">Copy to Clipboard</span>
+                  <span className="text-meta text-ink-dim">Full backup</span>
                 </button>
               </div>
             </div>
           </SettingRow>
 
-          <SettingRow icon="🔑" label="Password"
+          <SettingRow icon={<KeyRound size={14} aria-hidden />} label="Password"
             open={openRow === 'password'} onToggle={() => toggleRow('password')}>
             <div className="px-3.5 pb-3">
               {!cloudEnabled || !session ? (
-                <div className="well p-4 text-sm text-ink-mid">
+                <div className="well p-4 text-body text-ink-mid">
                   Password management requires cloud mode. Sign in with a cloud account to change your password.
                 </div>
               ) : (
                 <div className="space-y-3">
-                  <div className="text-[0.9rem] text-ink-mid">
+                  <div className="text-lead text-ink-mid">
                     Update the password for <span className="font-mono text-ink">{userEmail}</span>. You stay signed in on this device.
                   </div>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -685,7 +744,7 @@ export default function Settings() {
                     </div>
                   </div>
                   <div className="flex items-center justify-between flex-wrap gap-2">
-                    <label className="flex items-center gap-2 text-[0.85rem] text-ink-mid select-none cursor-pointer">
+                    <label className="flex items-center gap-2 text-body text-ink-mid select-none cursor-pointer">
                       <input type="checkbox" checked={pwShow} onChange={e => setPwShow(e.target.checked)} />
                       Show passwords
                     </label>
@@ -703,7 +762,7 @@ export default function Settings() {
             </div>
           </SettingRow>
 
-          <SettingRow icon="📊" label="Account stats"
+          <SettingRow icon={<BarChart3 size={14} aria-hidden />} label="Account stats"
             open={openRow === 'stats'} onToggle={() => toggleRow('stats')}>
             <div className="px-3.5 pb-3 grid grid-cols-2 sm:grid-cols-4 gap-3">
               {[
@@ -716,8 +775,8 @@ export default function Settings() {
                 { label: 'Expense txns', value: transactions.filter(t => t.type === 'expense').length },
               ].map(s => (
                 <div key={s.label} className="well p-3 text-center">
-                  <div className="text-2xl font-semibold text-coral">{s.value}</div>
-                  <div className="text-[12px] text-ink-dim mt-0.5">{s.label}</div>
+                  <div className="text-headline font-semibold text-coral">{s.value}</div>
+                  <div className="text-meta text-ink-dim mt-0.5">{s.label}</div>
                 </div>
               ))}
             </div>
@@ -727,17 +786,17 @@ export default function Settings() {
         {/* ── About (board E · .set-group) ─────────────────── */}
         <SettingsGroup caption="About">
           {/* T4b (v10.125.0, XC-PRV-03) — the analytics choice the banner asked, changeable here. */}
-          <SettingRow icon="📊" label="Usage analytics"
+          <SettingRow icon={<Activity size={14} aria-hidden />} label="Usage analytics"
             open={openRow === 'analytics'} onToggle={() => toggleRow('analytics')}>
             <div className="px-3.5 pb-3 space-y-2">
               {analytics === 'unavailable' ? (
-                <p className="text-[13px] text-ink-mid">Not used here: analytics runs only on vyact.app and in the Vyact app.</p>
+                <p className="text-small text-ink-mid">Not used here: analytics runs only on vyact.app and in the Vyact app.</p>
               ) : analytics === 'app' ? (
-                <p className="text-[13px] text-ink-mid">On. In the Vyact app it is part of the app&apos;s permissions on this phone.</p>
+                <p className="text-small text-ink-mid">On. In the Vyact app it is part of the app&apos;s permissions on this phone.</p>
               ) : (
                 <div className="flex items-center gap-2.5 py-1">
-                  <span className="font-display font-semibold text-[13px] text-ink">Google Analytics</span>
-                  <span className="text-[12px] text-ink-dim">{analytics === 'on' ? 'counting how pages are used' : analytics === 'off' ? 'off' : 'not chosen yet'}</span>
+                  <span className="font-display font-semibold text-small text-ink">Google Analytics</span>
+                  <span className="text-meta text-ink-dim">{analytics === 'on' ? 'counting how pages are used' : analytics === 'off' ? 'off' : 'not chosen yet'}</span>
                   <button type="button" role="switch" aria-checked={analytics === 'on'} aria-label="Usage analytics"
                     onClick={() => {
                       const allow = analytics !== 'on';
@@ -746,33 +805,35 @@ export default function Settings() {
                       if (allow && session?.user) void setAnalyticsUser(session.user.id);
                       toast(allow ? 'Usage analytics on' : 'Usage analytics off', 'info');
                     }}
-                    className="ml-auto relative w-[44px] h-[26px] rounded-pill border-none cursor-pointer flex-shrink-0"
+                    className="ml-auto relative w-[44px] h-[26px] rounded-full border-none cursor-pointer flex-shrink-0"
                     style={{ background: analytics === 'on' ? 'color-mix(in srgb, hsl(var(--sage)) 40%, var(--sunken))' : 'var(--sunken)', boxShadow: 'var(--neu-inset)' }}>
                     <i aria-hidden className="absolute top-[3px] w-5 h-5 rounded-full transition-[left] duration-150"
                       style={{ left: analytics === 'on' ? 21 : 3, background: analytics === 'on' ? 'hsl(var(--sage))' : 'var(--ff-ink-3)', boxShadow: '0 1px 3px rgba(0,0,0,.3)' }} />
                   </button>
                 </div>
               )}
-              <p className="text-[12px] text-ink-dim">
+              <p className="text-meta text-ink-dim">
                 It counts which pages and features are used, never the money you record.{' '}
                 <Link to="/cookies" className="text-coral hover:underline">Cookie Policy</Link>
               </p>
             </div>
           </SettingRow>
-          <SettingRow icon="📄" label="Legal & policies"
+          <CrashReportsCard /> {/* ANDROID-OVERLAY */}
+          <ExperimentsCard /> {/* ANDROID-OVERLAY */}
+          <SettingRow icon={<FileText size={14} aria-hidden />} label="Legal & policies"
             open={openRow === 'legal'} onToggle={() => toggleRow('legal')}>
             <div className="px-3.5 pb-3 grid sm:grid-cols-3 gap-3">
               <Link to="/privacy" className="tile px-4 py-4 hover:shadow-neu-hover transition-shadow">
-                <div className="text-sm font-semibold text-ink mb-1">Privacy Policy</div>
-                <div className="text-[12px] text-ink-dim">Last updated {formatPolicyDate(POLICY_VERSION)}</div>
+                <div className="text-body font-semibold text-ink mb-1">Privacy Policy</div>
+                <div className="text-meta text-ink-dim">Last updated {formatPolicyDate(POLICY_VERSION)}</div>
               </Link>
               <Link to="/terms" className="tile px-4 py-4 hover:shadow-neu-hover transition-shadow">
-                <div className="text-sm font-semibold text-ink mb-1">Terms of Service</div>
-                <div className="text-[12px] text-ink-dim">Last updated {formatPolicyDate(POLICY_VERSION)}</div>
+                <div className="text-body font-semibold text-ink mb-1">Terms of Service</div>
+                <div className="text-meta text-ink-dim">Last updated {formatPolicyDate(POLICY_VERSION)}</div>
               </Link>
               <Link to="/cookies" className="tile px-4 py-4 hover:shadow-neu-hover transition-shadow">
-                <div className="text-sm font-semibold text-ink mb-1">Cookie Policy</div>
-                <div className="text-[12px] text-ink-dim">Last updated {formatPolicyDate(POLICY_VERSION)}</div>
+                <div className="text-body font-semibold text-ink mb-1">Cookie Policy</div>
+                <div className="text-meta text-ink-dim">Last updated {formatPolicyDate(POLICY_VERSION)}</div>
               </Link>
             </div>
           </SettingRow>
@@ -785,51 +846,51 @@ export default function Settings() {
             open={openRow === 'danger'} onToggle={() => toggleRow('danger')}>
             <div className="px-3.5 pb-3 space-y-4">
               {!cloudEnabled || !session ? (
-                <div className="well p-4 text-sm text-ink-mid">
+                <div className="well p-4 text-body text-ink-mid">
                   Data erasure and account controls require cloud mode. Sign in with a cloud account to manage them here.
                 </div>
               ) : (
                 <>
-                  <p className="text-[0.76rem] text-ink-dim -mt-1">
+                  <p className="text-meta text-ink-dim -mt-1">
                     Every action below requires a verification code sent to your account email before it takes effect.
                   </p>
 
-                  <div className="border border-line rounded-md p-4">
+                  <div className="border border-line rounded-r2 p-4">
                     <div className="flex items-start gap-3">
-                      <Trash2 size={18} className="text-honey flex-shrink-0 mt-0.5" />
+                      <Trash2 size={20} className="text-honey flex-shrink-0 mt-0.5" />
                       <div className="flex-1">
-                        <div className="text-sm font-semibold text-ink">Erase all household data</div>
-                        <div className="text-[0.82rem] text-ink-mid mt-0.5">Permanently deletes every transaction, budget, debt, asset, account, goal, and recurring schedule for this household. Your login and household stay intact — data is wiped, not archived. Export a backup first if you want a copy.</div>
+                        <div className="text-body font-semibold text-ink">Erase all household data</div>
+                        <div className="text-small text-ink-mid mt-0.5">Permanently deletes every transaction, budget, debt, asset, account, goal, and recurring schedule for this household. Your login and household stay intact — data is wiped, not archived. Export a backup first if you want a copy.</div>
                       </div>
-                      <button className="btn-secondary text-xs whitespace-nowrap" onClick={onEraseHouseholdData} disabled={erasing}>
+                      <button className="btn-secondary text-meta whitespace-nowrap" onClick={onEraseHouseholdData} disabled={erasing}>
                         {erasing ? 'Erasing…' : 'Erase data'}
                       </button>
                     </div>
                   </div>
 
-                  <div className="border border-line rounded-md p-4">
+                  <div className="border border-line rounded-r2 p-4">
                     <div className="flex items-start gap-3">
-                      <PauseCircle size={18} className="text-ink-dim flex-shrink-0 mt-0.5" />
+                      <PauseCircle size={20} className="text-ink-dim flex-shrink-0 mt-0.5" />
                       <div className="flex-1">
-                        <div className="text-sm font-semibold text-ink">Deactivate account (temporary)</div>
-                        <div className="text-[0.82rem] text-ink-mid mt-0.5">Signs you out and places a hold on your account. Nothing is deleted — all data is kept exactly as-is and restored automatically the moment you sign back in.</div>
+                        <div className="text-body font-semibold text-ink">Deactivate account (temporary)</div>
+                        <div className="text-small text-ink-mid mt-0.5">Signs you out and places a hold on your account. Nothing is deleted — all data is kept exactly as-is and restored automatically the moment you sign back in.</div>
                       </div>
-                      <button className="btn-secondary text-xs whitespace-nowrap" onClick={onDeactivate} disabled={deactivating}>
+                      <button className="btn-secondary text-meta whitespace-nowrap" onClick={onDeactivate} disabled={deactivating}>
                         {deactivating ? 'Deactivating…' : 'Deactivate'}
                       </button>
                     </div>
                   </div>
 
-                  <div className="border border-terra/40 rounded-md p-4 bg-terra/5">
+                  <div className="border border-terra/40 rounded-r2 p-4 bg-terra/10">
                     <div className="flex items-start gap-3">
-                      <XOctagon size={18} className="text-terra flex-shrink-0 mt-0.5" />
+                      <XOctagon size={20} className="text-terra flex-shrink-0 mt-0.5" />
                       <div className="flex-1">
-                        <div className="text-sm font-semibold text-ink">Delete account (permanent)</div>
-                        <div className="text-[0.82rem] text-ink-mid mt-0.5">
+                        <div className="text-body font-semibold text-ink">Delete account (permanent)</div>
+                        <div className="text-small text-ink-mid mt-0.5">
                           Deletes your account <strong>now</strong>: your login, your profile, and every household where you are the only member, with everything in it. In households you share, your entries stay with the household. If you own a household other people use, make one of them the owner first. This cannot be undone — download a backup first if you want a copy.
                         </div>
                         <div className="flex flex-wrap items-center gap-3 mt-3">
-                          <button className="btn-secondary text-xs whitespace-nowrap" onClick={onDeleteAccount} disabled={deleting}>
+                          <button className="btn-secondary text-meta whitespace-nowrap" onClick={onDeleteAccount} disabled={deleting}>
                             {deleting ? 'Deleting…' : 'Delete account'}
                           </button>
                         </div>
@@ -843,6 +904,7 @@ export default function Settings() {
         </SettingsGroup>
 
       </div>
+      </SettingsShape>
     </div>
   );
 }

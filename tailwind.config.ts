@@ -8,6 +8,20 @@ const config: Config = {
   darkMode: 'class',
   theme: {
     extend: {
+      // v10.148.0 (design-system audit, owner-approved 10 Dec) — the one type scale. Every text size in the app is one
+      // of these eight; a one-off `text-[13.5px]` fails the design-system check. rem, so text follows the person's own
+      // font-size setting. Font-size only (line-height stays with the element), so swapping a one-off for its step
+      // never moves a line.
+      fontSize: {
+        caption:  '0.6875rem', // 11 — labels, axis text, badges
+        meta:     '0.75rem',   // 12 — a row's second line, captions
+        small:    '0.8125rem', // 13 — helper text, chips
+        body:     '0.875rem',  // 14 — row names, buttons, body copy
+        lead:     '1rem',      // 16 — month headers, intros
+        title:    '1.25rem',   // 20 — card headings
+        headline: '1.5rem',    // 24 — page titles
+        display:  '2rem',      // 32 — the one big figure or heading
+      },
       spacing: {
         section: 'var(--space-section)',
         'section-content': 'var(--space-section-content)',

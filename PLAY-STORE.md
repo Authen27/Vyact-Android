@@ -8,7 +8,7 @@ CI; you supply the signing secrets and the Play Console account.
 ## 0. One-time prerequisites
 - A **Google Play Developer account** ($25 one-time) → https://play.google.com/console
 - A **privacy policy URL** (required for a finance app). Host one on the web app,
-  e.g. `https://vyact-twentyx.vercel.app/privacy`. (Must mention what data is
+  **`https://vyact.app/privacy`** (the old `vyact-twentyx.vercel.app` address only redirects there). (Must mention what data is
   collected and how to request deletion — see Data Safety below.)
 
 ## 0b. Lock-screen notifications (Firebase Cloud Messaging), once
@@ -54,7 +54,10 @@ ship updates without a Play key reset.**
 **Step 3 — add the keystore secret:** open `keystore.base64.txt` from the
 artifact, copy its contents into a new secret **`KEYSTORE_BASE64`**.
 
-**Step 4 — build the signed bundle:** Actions → **Android Release AAB** → Run
+**Step 4 — build the signed bundle, on this machine (the way since 24 Dec 2026, no Actions minutes):** follow
+`ANDROID-LOCAL-CI.md`. The bundle to upload is `~/.android-toolchain/out/app-release.aab`.
+
+**Step 4, in CI instead:** Actions → **Android Release AAB** → Run
 (leave `versionCode` blank to use the run number). The finished run publishes
 `app-release.aab` (plus the R8 `mapping.txt`) as assets of a prerelease named
 `ci-<run id>` under the repo's **Releases** — GitHub's account-wide artifact
@@ -64,9 +67,8 @@ upload file. (The `vyact-release-aab` Actions artifact is still attached when th
 quota allows.) Each run deletes all but the newest four `ci-*` releases — keep a
 copy of anything you want to retain.
 
-> Versioning: `versionName` comes from `android-version.json` (currently **0.5**
-> — the Android app has its own version line, independent of the React web
-> app's 9.x/10.x); `versionCode` is the CI run number and always increases.
+> Versioning: `versionName` comes from `android-version.json` (the Android app has its own version line, independent of
+> the web app's 10.x). `versionCode` is chosen by the owner for each release and must exceed the last Play upload.
 
 ---
 
@@ -196,6 +198,24 @@ Vyact 0.5 — a new look, built around how you actually use it
 
 ---
 
+## 3d. "What's New" release notes — v0.7 (paste into the v0.7 release)
+
+0.7 brings the app from Vyact web 10.129 to 10.157, with a new native layer. No new permission; the Play build contains
+no SMS code (`scripts/local-ci.sh` checks the bundle).
+
+**Short version (release notes field, ≤500 chars):**
+```
+A new look: the new Vyact logo, from your home screen to launch.
+• Set savings aside, so "what we can spend" stops counting them
+• Ask Pip to add, fix or find an entry; you confirm every change
+• Back now works the way you expect, and pages move smoothly
+• Share text from any app straight to Pip
+• Clearer budgets, reports and net worth
+• Fixed: deleting your account from Settings
+```
+
+---
+
 ## 4. Graphic assets (curated for v0.4)
 
 Ready-to-upload folder: **`Downloads/vyact-v0.4-launch/`** —
@@ -240,8 +260,18 @@ screen currently reads as "0% used" rather than showing real progress.)
   - *Personal info* (email/name for sign-in) — collected.
   - *Device or other IDs*: the Firebase Cloud Messaging token, collected only to send the person's own
     notifications. Not shared, not used for ads. Declare it once lock-screen notifications ship (section 0b).
+  - *Crash logs* (App info and performance): Firebase Crashlytics reports, **optional**: off until the person
+    turns them on in Settings → About → Crash reports (rule R6). Technical error, phone model, Android and app
+    versions and a random install ID; collected only to fix crashes. Not shared, not used for ads. Declare it,
+    and have the Privacy Policy say so, before a build with Crashlytics goes to Play.
   - *App activity* (Google Analytics: the pages and features used), which is on in the app as part of its
-    permissions (upstream v10.125.0).
+    permissions (upstream v10.125.0). **From v0.7 also Firebase Analytics** (A/B testing, owner 16 Dec 2026): the same
+    app events (bucketed, never amounts, names or notes), used for analytics only. Purpose: *Analytics*.
+  - *Device or other IDs* (add to the FCM line above): the Firebase Analytics app instance ID, for analytics only.
+    **No advertising ID**: the build strips `AD_ID` and turns every ad default off (`scripts/setup-firebase-ab.mjs`),
+    so answer **No** to "advertising ID" in Play Console's Advertising ID declaration.
+  - Before v0.7 goes to Play: the upstream Privacy Policy names Firebase Analytics and Remote Config for the Android
+    app (A/B testing), and this form is updated as above.
   - Data is **not sold**; users can **request deletion** (state the path in your policy).
 - **Content rating:** complete the questionnaire (finance app, no objectionable
   content → expected **Everyone**).

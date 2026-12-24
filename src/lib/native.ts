@@ -8,6 +8,9 @@ import { App } from '@capacitor/app';
 import { Browser } from '@capacitor/browser';
 import { LocalNotifications } from '@capacitor/local-notifications';
 import { supabase, APP_URL } from './supabase';
+import { applyCrashReportsChoice } from './crashReporting';
+import { initExperiments } from './experiments';
+import { GOOGLE_SIGN_IN_FAILED, readOAuthReturn } from './oauthReturn';
 
 export const isNative = (): boolean => Capacitor.isNativePlatform();
 
@@ -68,6 +71,15 @@ export function consumePendingAction(): string | null {
   const a = pendingAction;
   pendingAction = null;
   return a;
+}
+
+// A tap on a detected-bank-message notification (vyact://sms/<id>, SMS sideload build) that cold-starts
+// the app fires before React mounts; SmsPromptBridge picks the id up on its first render.
+let pendingSmsId: string | null = null;
+export function consumePendingSms(): string | null {
+  const id = pendingSmsId;
+  pendingSmsId = null;
+  return id;
 }
 
 // The app's files ship inside the APK, so a service worker adds nothing here — and a worker left
@@ -135,6 +147,8 @@ export function initNativeShell(): void {
   document.documentElement.classList.add('is-native');
 
   followThemeWithSystemBars();
+  void initExperiments(); // Firebase A/B Testing (16 Dec 2026): each experiment's default until Remote Config answers
+  void applyCrashReportsChoice(); // R6: hands the saved choice (off unless turned on) to Crashlytics; no-op in a build without it
   void dropServiceWorkers();
   routeWebOnlyLinksToBrowser();
 
@@ -147,14 +161,34 @@ export function initNativeShell(): void {
     // WebView (where the PKCE verifier was stored), so the user is retained in
     // the native app instead of being dropped on the web build.
     if (url.startsWith(OAUTH_CALLBACK_URL)) {
+      let failed: unknown = null;
       try {
-        const code = new URL(url).searchParams.get('code');
-        if (code && supabase) await supabase.auth.exchangeCodeForSession(code);
+        const back = readOAuthReturn(url);
+        if (back.kind === 'failed') failed = back.reason;
+        if (back.kind === 'code' && supabase) {
+          // Auth errors come back in the result, not as a throw: unread, a failed sign-in said nothing at all.
+          const { error } = await supabase.auth.exchangeCodeForSession(back.code);
+          failed = error;
+        }
       } catch (e) {
-        console.warn('OAuth callback exchange failed:', e);
+        failed = e;
       } finally {
         void Browser.close().catch(() => {});
       }
+      if (failed) {
+        console.warn('OAuth callback exchange failed:', failed);
+        // Loaded here, not at the top: the store imports this module.
+        const { useStore } = await import('../store');
+        useStore.getState().toast(GOOGLE_SIGN_IN_FAILED, 'error');
+      }
+      return;
+    }
+
+    // Detected bank message → the pre-filled Add-Transaction form (see SmsPromptBridge).
+    const sms = /^vyact:\/\/sms\/([^?#]+)/.exec(url);
+    if (sms) {
+      pendingSmsId = decodeURIComponent(sms[1]);
+      window.dispatchEvent(new CustomEvent('vyact:sms', { detail: pendingSmsId }));
       return;
     }
 
@@ -205,6 +239,10 @@ export async function fireNativeNotifications(notifs: FireNotif[]): Promise<void
         title: n.title,
         body: n.body,
         iconColor: '#E26D5C', // brand coral accent on the status-bar icon
+        // 0.7 — local-notifications 8.3 defaults to an exact alarm and, without that permission, opens Android's
+        // "Alarms & reminders" settings on every schedule() (run 49746920343 launched straight into it). These alerts
+        // show now, not at a set time, so they never need an exact alarm.
+        isExactNotification: false,
         extra: {
           route: n.deepLink?.startsWith('/') ? n.deepLink : (ROUTE_BY_NOTIF_TYPE[n.type] ?? '/dashboard'),
           notifId: n.id,

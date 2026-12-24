@@ -15,8 +15,8 @@ export default function LearnShelf({ situation, todayISO }: { situation: LearnSi
   return (
     <section aria-labelledby="dashboard-learn-title" data-testid="dashboard-learn">
       <div className="flex items-baseline justify-between gap-3 mb-2.5 px-0.5">
-        <h2 id="dashboard-learn-title" className="text-[15px] font-semibold text-ink">Learn in a minute</h2>
-        <Link to="/insights?tab=learn" className="inline-flex items-center gap-1 text-[13px] font-medium text-coral hover:opacity-70 min-h-[44px]">
+        <h2 id="dashboard-learn-title" className="text-lead font-semibold text-ink">Learn in a minute</h2>
+        <Link to="/insights?tab=learn" className="inline-flex items-center gap-1 text-small font-medium text-coral hover:opacity-70 min-h-[44px]">
           Explore lessons <ArrowRight size={14} aria-hidden />
         </Link>
       </div>
@@ -25,14 +25,14 @@ export default function LearnShelf({ situation, todayISO }: { situation: LearnSi
           <button key={p.card.id} type="button" onClick={() => setOpen(i)} data-testid="dashboard-lesson"
             aria-label={`Read: ${p.card.title}`}
             className="tile !rounded-r3 p-4 text-left flex flex-col min-w-0 hover:brightness-105 transition-[filter]">
-            <span className="flex items-center gap-1.5 text-[12px] font-semibold text-coral">
-              <BookOpen size={13} aria-hidden /> {p.card.category}
+            <span className="flex items-center gap-1.5 text-meta font-semibold text-coral">
+              <BookOpen size={14} aria-hidden /> {p.card.category}
             </span>
-            <span className="block font-semibold text-[0.95rem] text-ink leading-snug mt-1.5">{p.card.title}</span>
-            <span className="block text-[12.5px] text-ink-mid leading-relaxed mt-1.5 line-clamp-3">{lessonPreview(p.card.body_md)}</span>
-            <span className="mt-auto pt-3 flex items-center justify-between gap-2 text-[12px] text-ink-dim">
+            <span className="block font-semibold text-lead text-ink leading-snug mt-1.5">{p.card.title}</span>
+            <span className="block text-small text-ink-mid leading-relaxed mt-1.5 line-clamp-3">{lessonPreview(p.card.body_md)}</span>
+            <span className="mt-auto pt-3 flex items-center justify-between gap-2 text-meta text-ink-dim">
               <span className="truncate">{p.reason}</span>
-              <span className="flex items-center gap-1 flex-shrink-0"><Clock size={11} aria-hidden />{readingChip(p.card.reading_seconds)}</span>
+              <span className="flex items-center gap-1 flex-shrink-0"><Clock size={14} aria-hidden />{readingChip(p.card.reading_seconds)}</span>
             </span>
           </button>
         ))}

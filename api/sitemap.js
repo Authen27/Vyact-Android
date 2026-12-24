@@ -5,6 +5,13 @@ import { BASE, topicSlug } from './_page.js';
 import { readContent } from './_supabase.js';
 import { demoRedirect } from './_demo.js';
 
+/** When each fixed page last changed. Bump a date when that page's content changes (SEO, Dec 2026): a lastmod
+ *  that is always "today" tells search engines nothing, so they stop trusting it. */
+export const PAGE_UPDATED = {
+  '/': '2026-12-24', '/about': '2026-12-24', '/private': '2026-12-24',
+  '/for/couples': '2026-12-24', '/for/families': '2026-12-24', '/for/splitwise-users': '2026-12-24', '/for/money-owed': '2026-12-24',
+};
+
 export function sitemapXml(cards, today = new Date().toISOString().slice(0, 10)) {
   const url = (loc, lastmod, priority, changefreq = 'monthly') =>
     `<url><loc>${loc}</loc><lastmod>${lastmod}</lastmod><changefreq>${changefreq}</changefreq><priority>${priority}</priority></url>`;
@@ -17,13 +24,13 @@ export function sitemapXml(cards, today = new Date().toISOString().slice(0, 10))
     if (!topics[t] || d > topics[t]) topics[t] = d;
   }
   return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n` + [
-    url(`${BASE}/`, newest, '1.0', 'weekly'),
-    url(`${BASE}/about`, today, '0.8', 'monthly'),
-    url(`${BASE}/for/couples`, today, '0.9', 'monthly'),
-    url(`${BASE}/for/families`, today, '0.9', 'monthly'),
-    url(`${BASE}/for/splitwise-users`, today, '0.8', 'monthly'),
-    url(`${BASE}/for/money-owed`, today, '0.8', 'monthly'),
-    url(`${BASE}/private`, today, '0.8', 'monthly'),
+    url(`${BASE}/`, PAGE_UPDATED['/'] > newest ? PAGE_UPDATED['/'] : newest, '1.0', 'weekly'),
+    url(`${BASE}/about`, PAGE_UPDATED['/about'], '0.8', 'monthly'),
+    url(`${BASE}/for/couples`, PAGE_UPDATED['/for/couples'], '0.9', 'monthly'),
+    url(`${BASE}/for/families`, PAGE_UPDATED['/for/families'], '0.9', 'monthly'),
+    url(`${BASE}/for/splitwise-users`, PAGE_UPDATED['/for/splitwise-users'], '0.8', 'monthly'),
+    url(`${BASE}/for/money-owed`, PAGE_UPDATED['/for/money-owed'], '0.8', 'monthly'),
+    url(`${BASE}/private`, PAGE_UPDATED['/private'], '0.8', 'monthly'),
     url(`${BASE}/learn`, newest, '0.9', 'weekly'),
     ...Object.entries(topics).sort().map(([t, d]) => url(`${BASE}/learn/topic/${t}`, d, '0.8')),
     ...cards.map(c => url(`${BASE}/learn/${encodeURIComponent(c.slug)}`, (c.updated_at || today).slice(0, 10), '0.7')),

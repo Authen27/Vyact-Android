@@ -435,7 +435,8 @@ closes the modal at any stage.
 
 # §4 · NetWorth Module Impact (NWRT-FC)
 
-### 🟠 NWRT-FC-001 — Expense reduces asset balance (Phase A)
+### ✅ NWRT-FC-001 — An expense lowers its account and net worth equally (re-scoped from Phase A: entries move accounts since v10.121)
+- **Spec**: `e2e/tests/reports-networth.spec.ts` (v10.148.1)
 - **Scenario**: $500 expense on $10k Checking → NetWorth $9,500.
 - **Blocked**: Auto-Linking Phase A — `upsertTransaction` does not mutate
   `Asset.value` today. Same dependency as NWRT-FC-002.
@@ -453,13 +454,15 @@ closes the modal at any stage.
 ### ✅ NWRT-FC-004 — Adding a debt increases total liabilities
 - **Scenario**: Mortgage $300k → Liabilities +$300k; Net Worth = A − L.
 
-### 🟠 NWRT-FC-005 — Multi-currency assets convert to base currency (Phase A)
+### ✅ NWRT-FC-005 — A row labelled in another currency counts at face value (re-scoped: one currency per household, D14)
+- **Spec**: `e2e/tests/reports-networth.spec.ts` (v10.148.1)
 - **Scenario**: $10k USD + €100k EUR at 1.1 → $120k USD total. The
   conversion math is testable now; the **transaction→asset reflection**
   half of the assertion ("after a multi-currency expense the converted
   total drops") needs Phase A.
 
-### 🟠 NWRT-FC-006 — Financial ratios update when inputs change (Phase A)
+### ✅ NWRT-FC-006 — Cash available and net worth move when an account balance changes
+- **Spec**: `e2e/tests/reports-networth.spec.ts` (v10.148.1)
 - **Scenario**: After a $1k expense, expect Emergency-Coverage months and
   Liquidity Ratio both to recompute from the updated balances. Blocked on
   Phase A for the same reason as NWRT-FC-001/002.
@@ -476,7 +479,8 @@ closes the modal at any stage.
 - **Steps**: $120 expense in Food.
 - **Expected**: Bar = 40 %; remaining = $180.
 
-### 🟡 BDGT-FC-003 — Crossing the threshold fires a notification
+### ✅ BDGT-FC-003 — Crossing the threshold fires a notification
+- **Spec**: `e2e/tests/budgets.spec.ts` (v10.148.1)
 - **Preconditions**: Call `updateNotificationPrefs({ budget_threshold: true })`
   before the run — `DEFAULT_PREFS.budget_threshold = false` in
   `react/src/lib/notifications.ts`, so the notification is off out-of-the-box.
@@ -544,10 +548,12 @@ exact selectors per the Page-Object guide at the end.)*
 the Transactions list and preserves `linkedDebtId` / shared `linkedTxnId`
 metadata for the generated pair.
 
-### 🟡 DEBT-FC-004 — Avalanche extra-payment cascade
+### ✅ DEBT-FC-004 — Avalanche extra-payment cascade
+- **Spec**: `e2e/tests/debts-payoff.spec.ts` (v10.148.1)
 - **Scenario**: 18.5 % debt vs 8 % debt; extra $500 → all extra hits 18.5 % first.
 
-### 🟡 DEBT-FC-005 — Snowball extra-payment cascade
+### ✅ DEBT-FC-005 — Snowball extra-payment cascade
+- **Spec**: `e2e/tests/debts-payoff.spec.ts` (v10.148.1)
 - **Scenario**: Same two debts; extra $500 → all extra hits the smaller balance.
 
 ### ✅ DEBT-FC-006 — Part-payment with `partChoice='reduce_tenure'`
@@ -562,7 +568,8 @@ ticks down by the current payment month.
 `remainingMonths` by more than the current month while leaving the EMI
 amount unchanged.
 
-### 🟡 DEBT-FC-008 — Paying a debt to zero marks it inactive
+### ✅ DEBT-FC-008 — Paying a debt to zero marks it inactive
+- **Spec**: `e2e/tests/debts-payoff.spec.ts` (v10.148.1)
 - **Expected**: Debt no longer appears on Liabilities side of NetWorth; final
   payment row preserved in `paymentLog`; Pulse "Debt Health" component improves.
 
@@ -572,7 +579,8 @@ amount unchanged.
 
 ### ✅ ASSET-FC-001 — Create asset of each liquidity tier (liquid/short/long)
 ### ✅ ASSET-FC-002 — Edit asset value and `lastUpdated` stamp updates
-### 🟡 ASSET-FC-003 — Delete asset removes from NetWorth + relinks transactions
+### ✅ ASSET-FC-003 — Deleting an asset names the effect, takes it off net worth and keeps history (re-scoped: entries move accounts since v10.121)
+- **Spec**: `e2e/tests/backlog-misc.spec.ts` (v10.148.1)
 - **Expected**: Transactions previously holding the asset's id show "Account
   removed" placeholder; aggregates exclude the asset.
 
@@ -586,43 +594,61 @@ amount unchanged.
 
 # §9 · Split Payments (SPLIT-FC)
 
-### 🟡 SPLIT-FC-001 — Create even split with N participants
-### 🟡 SPLIT-FC-002 — Create uneven split (per-participant `share` differs)
+### ✅ SPLIT-FC-001 — Create even split with N participants
+- **Spec**: `e2e/tests/splits.spec.ts` (v10.148.1)
+### ✅ SPLIT-FC-002 — Create uneven split (per-participant `share` differs)
+- **Spec**: `e2e/tests/splits.spec.ts` (v10.148.1)
 - **Expected**: Sum of shares = `totalAmount`; validator blocks otherwise.
-### 🟡 SPLIT-FC-003 — Mark participant settled; IOU disappears from Splits page
-### 🟡 SPLIT-FC-004 — `paidBy='external'` split — only your share counts as expense
-### 🟡 SPLIT-FC-005 — Settlement persists across reload 🟠 (Clar. #5)
-### 🟡 SPLIT-FC-006 — Settlement deposit reflects in NetWorth on selected asset 🟠 (Clar. #1)
+### ✅ SPLIT-FC-003 — Mark participant settled; IOU disappears from Splits page
+- **Spec**: `e2e/tests/splits.spec.ts` (v10.148.1)
+### ✅ SPLIT-FC-004 — `paidBy='external'` split — only your share counts as expense
+- **Spec**: `e2e/tests/splits.spec.ts` (v10.148.1)
+### ✅ SPLIT-FC-005 — Settlement persists across reload 🟠 (Clar. #5)
+- **Spec**: `e2e/tests/splits.spec.ts` (v10.148.1; re-scoped to account settlement)
+### ✅ SPLIT-FC-006 — Settlement deposit reflects in NetWorth on selected asset 🟠 (Clar. #1)
+- **Spec**: `e2e/tests/splits.spec.ts` (v10.148.1; reflects through the chosen account)
 
 ---
 
 # §10 · Recurring Transactions (RECUR-FC)
 
-### 🟡 RECUR-FC-001 — Create weekly recurring schedule
-### 🟡 RECUR-FC-002 — `autoConfirm=true` auto-generates on `nextDueDate`
+### ✅ RECUR-FC-001 — Create weekly recurring schedule
+- **Spec**: `e2e/tests/recurring-schedules.spec.ts` (v10.148.1)
+### ✅ RECUR-FC-002 — `autoConfirm=true` auto-generates on `nextDueDate`
+- **Spec**: `e2e/tests/recurring-schedules.spec.ts` (v10.148.1)
 - **Tooling**: `page.clock.fastForward` to advance virtual time.
-### 🟡 RECUR-FC-003 — `reminderLeadDays=3` fires `upcoming_bill` notification
-### 🟡 RECUR-FC-004 — Skip / defer one instance; future schedule unaffected
-### 🟡 RECUR-FC-005 — Monthly with `dayOfMonth=31` handles February correctly
+### ✅ RECUR-FC-003 — `reminderLeadDays=3` fires `upcoming_bill` notification
+- **Spec**: `e2e/tests/recurring-schedules.spec.ts` (v10.148.1)
+### ✅ RECUR-FC-004 — Skip / defer one instance; future schedule unaffected
+- **Spec**: `e2e/tests/recurring-schedules.spec.ts` (v10.148.1)
+### ✅ RECUR-FC-005 — Monthly with `dayOfMonth=31` handles February correctly
+- **Spec**: `e2e/tests/recurring-schedules.spec.ts` (v10.148.1)
 - **Expected**: Falls back to last day of month; no exception.
-### 🟡 RECUR-FC-006 — Weekly `weekday` field schedules on correct day
-### 🟡 RECUR-FC-007 — Recurring income visible in goal projection timeline
+### ✅ RECUR-FC-006 — Weekly `weekday` field schedules on correct day
+- **Spec**: `e2e/tests/recurring-schedules.spec.ts` (v10.148.1)
+### ✅ RECUR-FC-007 — Recurring income visible in the bill calendar as money coming in (re-scoped 10 Dec 2026: no goal projection timeline exists)
+- **Spec**: `e2e/tests/recurring-schedules.spec.ts` (v10.148.1)
 
 ---
 
 # §11 · Notifications System (NOTIF-FC)
 
-### 🟡 NOTIF-FC-001 — Master toggle off suppresses all notifications
-### 🟡 NOTIF-FC-002 — Per-type toggle (e.g. `budget_threshold=false`) is honoured
-### 🟡 NOTIF-FC-003 — Quiet hours suppress web-push notifications
+### ✅ NOTIF-FC-001 — Master toggle off suppresses all notifications
+- **Spec**: `e2e/tests/notifications.spec.ts` (v10.148.1)
+### ✅ NOTIF-FC-002 — Per-type toggle (e.g. `budget_threshold=false`) is honoured
+- **Spec**: `e2e/tests/notifications.spec.ts` (v10.148.1)
+### ✅ NOTIF-FC-003 — Quiet hours keep the in-app notification (push half pinned in webPush.test.ts inQuietHours)
+- **Spec**: `e2e/tests/notifications.spec.ts` (v10.148.1)
 - **Scenario**: Set quiet 22:00–07:00; trigger a `missed_payment` or
   `goal_milestone` at 23:00 → no `showWebPush` invocation; the
   in-app NotificationCenter entry is still created so nothing is lost.
 - **Note**: Only `missed_payment` and `goal_milestone` route through
   `showWebPush` (`react/src/store.ts`); other types are in-app only and
   unaffected by quiet hours.
-### 🟡 NOTIF-FC-004 — Marking notification read updates badge count
-### 🟡 NOTIF-FC-005 — Dismissed notification persists across reload
+### ✅ NOTIF-FC-004 — Marking notification read updates badge count
+- **Spec**: `e2e/tests/notifications.spec.ts` (v10.148.1)
+### ✅ NOTIF-FC-005 — Dismissed notification persists across reload
+- **Spec**: `e2e/tests/notifications.spec.ts` (v10.148.1)
 ### 🟡 NOTIF-FC-006 — Web-push opt-in flow (when supported) `@cloud`
 
 ---
@@ -634,9 +660,11 @@ amount unchanged.
 ### ✅ RPT-FC-003 — Donut breakdown matches sum of expense category totals
 - **Property**: Sum of all donut slice values = total expense for the period
   (assert exactly via dinero arithmetic; no penny drift).
-### 🟡 RPT-FC-004 — Filter by member narrows all charts consistently
+### ✅ RPT-FC-004 — By member breakdown splits the range by who spent (re-scoped: Reports has no member filter)
+- **Spec**: `e2e/tests/reports-networth.spec.ts` (v10.148.1)
 ### 🟡 RPT-FC-005 — CSV export contains the rows the chart is built from
-### 🟡 RPT-FC-006 — Print-friendly Reports page renders without sidebar
+### ✅ RPT-FC-006 — Printing a page prints the content without the app chrome (v10.148.1 print stylesheet)
+- **Spec**: `e2e/tests/reports-networth.spec.ts` (v10.148.1)
 
 ---
 
@@ -730,12 +758,12 @@ amount unchanged.
 
 # §16 · Multi-Household & Members (HH-FC)
 
-### 🟡 HH-FC-001 — Create second household; switcher lists both
-### 🟡 HH-FC-002 — Switching household isolates data (no cross-bleed)
-### 🟡 HH-FC-003 — Add member; member appears in transaction member dropdown
-### 🟡 HH-FC-004 — Change member role (primary/partner/child/elder); role badge updates
+### 🟡 HH-FC-001 — Create second household; switcher lists both `@cloud` (local-only mode has no household creation or member management)
+### 🟡 HH-FC-002 — Switching household isolates data (no cross-bleed) `@cloud` (local-only mode has no household creation or member management)
+### 🟡 HH-FC-003 — Add member; member appears in transaction member dropdown `@cloud` (local-only mode has no household creation or member management)
+### 🟡 HH-FC-004 — Change member role (primary/partner/child/elder); role badge updates `@cloud` (local-only mode has no household creation or member management)
 ### 🟡 HH-FC-005 — Invite member by email (`@cloud`); pending state shown until accept
-### 🟡 HH-FC-006 — Viewer role cannot edit or delete (read-only enforcement)
+### 🟡 HH-FC-006 — Viewer role cannot edit or delete (read-only enforcement) `@cloud` (local-only mode has no household creation or member management)
 
 ### 🟡 HH-FC-007 — Create household from the `/households` page `@cloud`
 - **File**: `e2e/pages/HouseholdsPage.ts` (`create()`), spec TBD.
@@ -862,7 +890,8 @@ amount unchanged.
 
 # §20 · Onboarding & Templates (ONB-FC)
 
-### 🟡 ONB-FC-001 — Explicit `/onboarding` visit opens the template-first wizard
+### ✅ ONB-FC-001 — Explicit `/onboarding` visit opens the template-first wizard
+- **Spec**: `e2e/tests/backlog-misc.spec.ts` (v10.148.1)
 ### ✅ ONB-FC-002 — Template `family` seeds expected categories + budgets
 ### ✅ ONB-FC-003 — Chosen `primaryConcern` persists in onboarding profile metadata
 ### ✅ ONB-FC-004 — Fresh local users land on dashboard with empty state (onboarding remains opt-in)
@@ -879,25 +908,31 @@ amount unchanged.
 - **Note**: NetWorth is computed from `Asset.value` + `Debt.balance` today
   (no transaction summation), so it is **not** asserted here. Re-include
   NetWorth in this row once Auto-Linking Phase A lands.
-### 🟡 PRIV-FC-003 — Settings → Account Stats keeps raw transaction counters visible with excluded rows present
+### ✅ PRIV-FC-003 — Settings → Account Stats keeps raw transaction counters visible with excluded rows present
+- **Spec**: `e2e/tests/backlog-misc.spec.ts` (v10.148.1)
 
 ---
 
 # §22 · Investment Auto-Update (INV-FC)
 
-### 🟡 INV-FC-001 — Investment transaction with auto-update increments asset value
-### 🟡 INV-FC-002 — Disabling auto-update keeps asset value flat
-### 🟡 INV-FC-003 — Editing the investment transaction adjusts asset by the delta only
+### ✅ INV-FC-001 — A buy raises the investment it goes into (re-scoped: no auto-update switch since v10.26 R4)
+- **Spec**: `e2e/tests/investments.spec.ts` (v10.148.1)
+### ✅ INV-FC-002 — A withdrawal lowers the investment (re-scoped from the removed auto-update switch)
+- **Spec**: `e2e/tests/investments.spec.ts` (v10.148.1)
+### ✅ INV-FC-003 — Editing the investment transaction adjusts asset by the delta only
+- **Spec**: `e2e/tests/investments.spec.ts` (v10.148.1)
 
 ---
 
 # §23 · Multi-Currency & FX (FX-FC)
 
 ### ✅ FX-FC-001 — Rows labelled in another currency count at face value; there is no rates sheet (v10.66.0, D14)
-### 🟡 FX-FC-002 — Rounding uses banker's rounding at the target's native exponent
+### ✅ FX-FC-002 — Rounding uses banker's rounding at the target's native exponent
+- **Spec**: `e2e/tests/money-and-scale.spec.ts` (v10.148.1)
 - **Property**: A 300-row schedule must end exactly on `0.00` outstanding —
   no per-step drift (`lib/amortization.ts` guarantee).
-### 🟡 FX-FC-003 — Sums in dinero space match per-row currency-formatted values
+### ✅ FX-FC-003 — Sums in dinero space match per-row currency-formatted values
+- **Spec**: `e2e/tests/money-and-scale.spec.ts` (v10.148.1)
 ### 🟡 FX-FC-004 — Cloud `numeric(15,2)` string serialisation parses via `parseMoneyFromCloud`
 ### ✅ FX-FC-005 — Changing the household currency changes the symbol only, without precision loss (v10.66.0, D14)
 
@@ -927,7 +962,8 @@ amount unchanged.
 
 ### ✅ RESP-FC-001 — ≥1100 px renders the full desktop layout
 ### ✅ RESP-FC-002 — ≤820 px collapses sidebar into hamburger menu
-### 🟡 RESP-FC-003 — Below the desktop breakpoint, dashboard sections stack into a single column while the KPI cards remain readable two-up
+### ✅ RESP-FC-003 — On a 360px screen the dashboard is one column with no sideways scroll (re-scoped: KPIs became a card row in v10.148)
+- **Spec**: `e2e/tests/backlog-misc.spec.ts` (v10.148.1)
 ### ✅ RESP-FC-004 — Floating action buttons (Planner / Chat) are reachable on mobile
 ### ✅ RESP-FC-005 — Drawer labels for Accounts / Insights stay title-cased and readable *(v7.3.1)*
 - **Scenario**: Open the navigation drawer on a narrow viewport with English
@@ -940,11 +976,15 @@ amount unchanged.
 
 # §26 · Performance & Large Datasets (PERF-FC)
 
-### 🟡 PERF-FC-001 — 5,000 transactions render and scroll smoothly
+### ✅ PERF-FC-001 — 5,000 transactions render and scroll smoothly
+- **Spec**: `e2e/tests/money-and-scale.spec.ts` (v10.148.1)
 - **Method**: Seed 5k rows; assert first paint < 2 s; scroll at 60 fps median.
-### 🟡 PERF-FC-002 — Reports period switch on 5k dataset re-renders < 800 ms
-### 🟡 PERF-FC-003 — Amortisation schedule of 360 rows computes < 250 ms
-### 🟡 PERF-FC-004 — Initial JS bundle (excluding charts) under 250 KB gzipped
+### ✅ PERF-FC-002 — Reports period switch on 5k dataset re-renders < 800 ms
+- **Spec**: `e2e/tests/reports-networth.spec.ts` (v10.148.1)
+### ✅ PERF-FC-003 — Amortisation schedule of 360 rows computes < 250 ms
+- **Spec**: `e2e/tests/money-and-scale.spec.ts` (v10.148.1)
+### ✅ PERF-FC-004 — Initial JS bundle (excluding charts) under 250 KB gzipped
+- **Spec**: `e2e/tests/money-and-scale.spec.ts` (v10.148.1)
 - **Method**: Inspect built `dist/assets` sizes in CI step.
 
 ---
@@ -959,7 +999,8 @@ amount unchanged.
 ### 🟡 ERR-FC-001 — Adapter network failure surfaces toast, retains local cache `@cloud`
 ### 🟡 ERR-FC-002 — Schema migration failure surfaces "Could not upgrade data" with backup link
 ### 🟡 ERR-FC-003 — Calling `forceFullResync()` re-establishes per-entity sentinel `@cloud`
-### 🟡 ERR-FC-004 — Time-zone change on the host does not shift transaction dates
+### ✅ ERR-FC-004 — Time-zone change on the host does not shift transaction dates
+- **Spec**: `e2e/tests/money-and-scale.spec.ts` (v10.148.1)
 ### 🟡 ERR-FC-005 — `localStorage` quota exceeded shows a clear, recoverable error
 
 ---

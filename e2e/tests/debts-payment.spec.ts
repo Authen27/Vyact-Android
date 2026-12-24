@@ -59,20 +59,20 @@ test.describe('§7 DEBT-FC · Loan payments', () => {
       await debts.goto();
       await page.getByRole('button', { name: /add (a )?loan/i }).first().click();
 
-      const dialog = page.getByRole('main', { name: /add loan/i });
+      const dialog = page.getByRole('main', { name: /add a loan/i });
       await expect(dialog).toBeVisible();
 
       await dialog.getByLabel('Name').fill('DEBT-FC-001 Loan');
       await dialog.getByLabel('Lender').fill('Local Bank');
-      await dialog.getByLabel('Account').fill('1234');
-      await dialog.getByLabel('Sanctioned amount').fill('3000');
+      await dialog.getByLabel('Loan account number').fill('1234');
+      await dialog.getByLabel(/^Loan amount/).fill('3000');
       await dialog.getByLabel('Still owed').fill('2400');
       await dialog.getByLabel('Interest rate').fill('12.5');
       await dialog.getByLabel('Tenure').fill('18');
-      await dialog.getByLabel('EMI', { exact: true }).fill('180');
-      await dialog.getByLabel('First EMI date').fill('2026-01-15');
-      await dialog.getByLabel('Next EMI date').fill('2026-06-15');
-      await dialog.getByRole('button', { name: /^Add$/ }).click();
+      await dialog.getByLabel(/^(EMI|Monthly payment)/).fill('180');
+      await dialog.getByLabel(/^First (EMI|payment) date$/).fill('2026-01-15');
+      await dialog.getByLabel(/^Next (EMI|payment) date$/).fill('2026-06-15');
+      await dialog.getByRole('button', { name: /^Add loan$/ }).click();
 
       await expect(dialog).toHaveCount(0);
       await expect(debts.card('DEBT-FC-001 Loan')).toBeVisible();

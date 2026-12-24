@@ -384,6 +384,9 @@ describe('marking a person paid goes through the queued share step (T5b)', () =>
     const page = read('react/src/pages/Splits.tsx');
     expect(page).not.toMatch(/markSplitShareRowPaid|markShareRowPaid/);
     expect(page).toMatch(/const intent = shareIntentForTxn\(txn\);\s*if \(intent\?\.participants\.length\) await updateSharedSplitForTxn\(intent\);/);
-    expect(read('react/src/components/splits/SplitFormModal.tsx')).toMatch(/const cloudInput = shareIntentForTxn\(txn\)!;/);
+    // v10.141.0: the Split form and Pip's split card both write through lib/splitBuild.ts commitSplit.
+    expect(read('react/src/lib/splitBuild.ts')).toMatch(/const cloudInput = shareIntentForTxn\(txn\)!;/);
+    expect(read('react/src/components/splits/SplitFormModal.tsx')).toMatch(/await commitSplit\(built\.txn,/);
+    expect(read('react/src/components/chat/SplitCaptureCard.tsx')).toMatch(/await commitSplit\(built\.txn,/);
   });
 });

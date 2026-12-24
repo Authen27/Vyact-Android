@@ -41,6 +41,30 @@ const env = loadEnv(mode, root, 'VITE_');
 const cloudMode = isCloudBuild({ mode, env, processEnv: process.env });
 
 const indexHtml = fs.readFileSync(path.join(dist, 'index.html'), 'utf8');
-fs.writeFileSync(path.join(dist, 'landing.html'), landingHtml(indexHtml, renderLanding(cloudMode), copy));
+fs.writeFileSync(path.join(dist, 'landing.html'), landingHtml(indexHtml, renderLanding(cloudMode, 'a'), copy, 'a'));
+// v10.152.0 — the landing A/B test's variant B (middleware.js picks which one a visitor gets).
+fs.writeFileSync(path.join(dist, 'landing-b.html'), landingHtml(indexHtml, renderLanding(cloudMode, 'b'), copy, 'b'));
 fs.copyFileSync(path.join(dist, builtCssHref(indexHtml)), path.join(dist, 'site.css'));
-console.log(`prerender: dist/landing.html (${cloudMode ? 'cloud' : 'local-only'} CTAs) + dist/site.css`);
+
+// SEO (Dec 2026): /privacy, /terms and /cookies are app routes, so crawlers got the home page's title and
+// description for each. Each now gets a copy of the app shell with its own title, description and canonical;
+// middleware.js serves it for that path. The app inside is the same shell.
+export const LEGAL_PAGES = {
+  privacy: ['Privacy Policy – Vyact family budget app', "Vyact's privacy policy: what data the family budget app collects, how it is used and the choices you have."],
+  terms: ['Terms of Service – Vyact family budget app', "Vyact's terms of service: the rules for using the family budget app."],
+  cookies: ['Cookie Policy – Vyact family budget app', "Vyact's cookie policy: which cookies the family budget app uses and how to change your choice."],
+};
+export function legalHtml(html, slug, [title, description]) {
+  const attr = (s) => s.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
+  return html
+    .replace(/<title>[^<]*<\/title>/, `<title>${attr(title)}</title>\n    <link rel="canonical" href="https://vyact.app/${slug}" />`)
+    .replace(/(<meta name="description" content=")[^"]*(")/, `$1${attr(description)}$2`)
+    .replace(/(<meta property="og:title" content=")[^"]*(")/, `$1${attr(title)}$2`)
+    .replace(/(<meta property="og:description" content=")[^"]*(")/, `$1${attr(description)}$2`)
+    .replace(/(<meta name="twitter:title" content=")[^"]*(")/, `$1${attr(title)}$2`)
+    .replace(/(<meta name="twitter:description" content=")[^"]*(")/, `$1${attr(description)}$2`);
+}
+for (const [slug, head] of Object.entries(LEGAL_PAGES)) {
+  fs.writeFileSync(path.join(dist, `legal-${slug}.html`), legalHtml(indexHtml, slug, head));
+}
+console.log(`prerender: dist/landing.html + landing-b.html (${cloudMode ? 'cloud' : 'local-only'} CTAs) + dist/site.css + legal pages`);

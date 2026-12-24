@@ -83,28 +83,28 @@ export default function NudgeBanner() {
 
   return (
     <div className="fixed bottom-above-tabbar inset-x-4 sm:inset-x-auto sm:right-4 sm:w-[22rem] z-[120]">
-      <div className="bg-bg2 border border-coral/30 rounded-lg shadow-lg p-4">
+      <div className="bg-bg2 border border-coral/30 rounded-r3 shadow-lg p-4">
         <div className="flex items-start gap-3">
           <div className="mt-0.5 h-7 w-7 rounded-full bg-coral-tint text-coral flex items-center justify-center shrink-0">
-            <Sparkles size={15} />
+            <Sparkles size={16} />
           </div>
           <div className="flex-1 min-w-0">
-            <div className="font-semibold text-ink text-[0.9rem] mb-0.5">{nudge.title}</div>
-            <p className="text-[0.8rem] text-ink-mid leading-snug mb-3">{nudge.body}</p>
+            <div className="font-semibold text-ink text-lead mb-0.5">{nudge.title}</div>
+            <p className="text-small text-ink-mid leading-snug mb-3">{nudge.body}</p>
             <div className="flex items-center gap-3">
               <button onClick={act}
-                className="text-[0.78rem] font-semibold text-coral hover:underline">
+                className="text-small font-semibold text-coral hover:underline">
                 {nudge.cta}
               </button>
               <button onClick={close}
-                className="text-[0.78rem] text-ink-dim hover:text-ink">
+                className="text-small text-ink-dim hover:text-ink">
                 Not now
               </button>
             </div>
           </div>
           <button onClick={close} aria-label="Dismiss"
             className="text-ink-dim hover:text-ink shrink-0">
-            <X size={15} />
+            <X size={16} />
           </button>
         </div>
       </div>

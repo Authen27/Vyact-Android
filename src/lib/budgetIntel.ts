@@ -8,7 +8,8 @@
 import type {
   Transaction, Budget, Debt, RecurringSchedule, ExchangeRates, BudgetPeriod,
 } from '../types';
-import { spendByCategory, monthlyData, periodMonths } from './calculations';
+import { effectiveAmount, spendByCategory, monthlyData, periodMonths } from './calculations';
+import { FIXED_CATEGORIES } from './fixedCategories';
 import { getMonthKey, nowMonthKey } from './format';
 import { EXPENSE_CATEGORIES, LEGACY_CATEGORY_ALIASES } from '../constants';
 import { ruleOf, isLoanEmiSchedule } from './recurring';
@@ -52,7 +53,7 @@ export interface BudgetSuggestion {
   /** Proposed monthly limit, rounded. */
   limit: number;
   /** Where the number came from — shown so the proposal is transparent (A1). */
-  basis: 'recurring' | 'debt' | 'history';
+  basis: 'recurring' | 'debt' | 'history' | 'month';
 }
 
 /**
@@ -102,6 +103,15 @@ export function suggestBudget(input: {
     }
   }
 
+  // v10.153.0 (owner decision 19 Dec 2026): a fixed bill already paid this month (rent, insurance, utilities…) is
+  // suggested at the amount paid, so a household in its first month gets its bills even with no history.
+  for (const [raw, amt] of Object.entries(spendByCategory(transactions, nowMonthKey(), baseCurrency, rates))) {
+    const category = budgetCategoryOf(raw);
+    if (!category || !FIXED_CATEGORIES.has(category)) continue;
+    const current = committed.get(category);
+    if (!current || amt > current.amount) committed.set(category, { amount: amt, basis: 'month' });
+  }
+
   const out = new Map<string, BudgetSuggestion>();
   for (const [category, { amount, basis }] of committed) out.set(category, { category, limit: Math.round(amount), basis });
   for (const [category, amount] of average) {
@@ -110,6 +120,26 @@ export function suggestBudget(input: {
     if (!existing || limit > existing.limit) out.set(category, { category, limit, basis: 'history' });
   }
   return [...out.values()].filter(s => s.limit > 0).sort((a, b) => b.limit - a.limit);
+}
+
+/**
+ * v10.153.0 (owner decision 19 Dec 2026) — the "Set aside this month" suggestion: what the household puts into
+ * investments in a month, from this month's Invest entries or its investment schedules (monthly-normalised),
+ * whichever is larger. 0 when neither exists.
+ */
+export function suggestSetAside(input: { transactions: Transaction[]; recurring: RecurringSchedule[]; baseCurrency: string; rates: ExchangeRates }): number {
+  const mk = nowMonthKey();
+  let recorded = 0;
+  for (const t of input.transactions) {
+    if (!t.excluded && t.type === 'investment' && getMonthKey(t.date) === mk) recorded += effectiveAmount(t, input.baseCurrency, input.rates);
+  }
+  let scheduled = 0;
+  for (const r of input.recurring) {
+    const t = r.transactionTemplate;
+    if (r.active === false || !t || t.type !== 'investment' || !(t.amount > 0)) continue;
+    scheduled += (t.amount * timesPerYear(r)) / 12;
+  }
+  return Math.round(Math.max(recorded, scheduled));
 }
 
 // ── B2.2 — budget history & timeline ────────────────────────────────────────────

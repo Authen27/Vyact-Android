@@ -8,7 +8,7 @@ test.describe('§18 BACKUP-FC · Backup and data portability', () => {
   test('BACKUP-FC-001 · downloaded JSON backup contains the current snapshot payload', async ({ page }, testInfo) => {
     await page.goto('/settings');
     await page.waitForURL('**/settings');
-    await openSettingsRow(page, 'Sync & backup');
+    await openSettingsRow(page, 'Backup & export');
 
     const downloadPromise = page.waitForEvent('download');
     await page.getByRole('button', { name: 'Download Backup' }).click();
@@ -50,7 +50,7 @@ test.describe('§18 BACKUP-FC · Backup and data portability', () => {
   test('BACKUP-FC-002 · Download Backup uses the shipped Vyact filename pattern and success toast', async ({ page }) => {
     await page.goto('/settings');
     await page.waitForURL('**/settings');
-    await openSettingsRow(page, 'Sync & backup');
+    await openSettingsRow(page, 'Backup & export');
 
     const downloadPromise = page.waitForEvent('download');
     await page.getByRole('button', { name: 'Download Backup' }).click();
@@ -63,7 +63,7 @@ test.describe('§18 BACKUP-FC · Backup and data portability', () => {
   test('BACKUP-FC-003 · Copy to Clipboard writes the full JSON snapshot and surfaces success feedback', async ({ page }) => {
     await page.goto('/settings');
     await page.waitForURL('**/settings');
-    await openSettingsRow(page, 'Sync & backup');
+    await openSettingsRow(page, 'Backup & export');
 
     await page.evaluate(() => {
       Object.defineProperty(window, '__copiedBackup', {
@@ -98,7 +98,7 @@ test.describe('§18 BACKUP-FC · Backup and data portability', () => {
   test('BACKUP-FC-004 · CSV export contains the shipped transaction columns for the current dataset', async ({ page }, testInfo) => {
     await page.goto('/settings');
     await page.waitForURL('**/settings');
-    await openSettingsRow(page, 'Sync & backup');
+    await openSettingsRow(page, 'Backup & export');
 
     const downloadPromise = page.waitForEvent('download');
     await page.getByRole('button', { name: 'Export CSV' }).click();
@@ -118,7 +118,7 @@ test.describe('§18 BACKUP-FC · Backup and data portability', () => {
   test('BACKUP-FC-005 · backup and export actions remain reachable in local-only mode', async ({ page }) => {
     await page.goto('/settings');
     await page.waitForURL('**/settings');
-    await openSettingsRow(page, 'Sync & backup');
+    await openSettingsRow(page, 'Backup & export');
 
     await expect(page.getByRole('button', { name: 'Download Backup' })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Export CSV' })).toBeVisible();

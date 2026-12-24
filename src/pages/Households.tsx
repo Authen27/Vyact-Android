@@ -18,6 +18,7 @@ import Badge from '../components/ui/Badge';
 import Chip from '../components/ui/Chip';
 import { PROFILE_TYPES, CURRENCIES, deterministicColor } from '../constants';
 import { HOUSEHOLD_TYPE_ORDER, normalizeHouseholdType, typeFits, inviteBlockedReason, householdLimitMessage, nextHouseholdAfterExit } from '../lib/householdTypes';
+import { purgeHouseholdCache } from '../lib/cacheInvalidation';
 import {
   createInviteLink, listInvitations, revokeInvitation, INVITE_LABEL_SENTINEL,
   changeMemberRole, removeMembership, leaveHousehold, listActivity,
@@ -35,7 +36,10 @@ import { confirmSheet } from '../lib/confirmSheet';
 import { deleteHouseholdRequest, leaveHouseholdRequest, removeMemberRequest, revokeInvitationRequest } from '../lib/confirmCopy';
 import { checkInviteEmail, inviteEmailNotice, invitationWho, sendInviteEmail } from '../lib/invitations';
 import { shareOrigin } from '../lib/native'; // ANDROID-OVERLAY — invite links must not use https://localhost
+import { Column } from '../components/layout/PageShapes';
 
+import { guessCurrency } from '../lib/localeCurrency';
+import { initialsOf, memberDisplayName } from '../lib/initials';
 interface Membership {
   id: string;
   user_id: string | null;
@@ -64,8 +68,7 @@ type ActivityEntry = ActivityRowData;
 // Board E · M1/D1 — same avatar-initials fallback used by the household-switch
 // pull-down (components/layout/HouseholdSheet.tsx), kept local since it's a
 // two-line string helper not worth sharing a module for.
-const initials = (name: string) =>
-  name.split(/\s+/).map(w => w[0]).filter(Boolean).slice(0, 2).join('').toUpperCase() || 'H';
+const initials = (name: string) => initialsOf(name, 'H');
 
 // Board E · M1 — .role pill: owner solid accent, admin denim-tint, everyone
 // else a neu-inset neutral chip. Read-only display only — an editable role
@@ -78,7 +81,7 @@ function RoleChip({ role }: { role: AppRole }) {
     : { background: 'var(--sunken)', boxShadow: 'var(--neu-inset)' };
   return (
     <span
-      className={`text-[12px] font-medium px-2.5 py-1 rounded-pill flex-shrink-0 whitespace-nowrap ${role === 'owner' || role === 'admin' ? '' : 'text-ink-mid'}`}
+      className={`text-meta font-medium px-2.5 py-1 rounded-full flex-shrink-0 whitespace-nowrap ${role === 'owner' || role === 'admin' ? '' : 'text-ink-mid'}`}
       style={style}
     >
       {roleLabel(role)}
@@ -107,14 +110,19 @@ export default function Households() {
     try {
       await leaveHousehold(h.id);
       await refreshHouseholds();
+      // v10.133.0 (Q5, INT-HH-13): the household's cache leaves the device, and with no household left the app moves
+      // to the local placeholder (this page then offers to create one), never staying on the one just left.
+      await purgeHouseholdCache(h.id);
       const next = nextHouseholdAfterExit(useStore.getState().households, h.id);
-      if (h.id === currentHouseholdId && next) await switchHousehold(next);
+      if (h.id === currentHouseholdId) await switchHousehold(next ?? 'local');
       toast(`Left ${h.name}`, 'info');
     } catch (e) { toast((e as Error).message, 'error'); }
   }
 
   const [createOpen, setCreateOpen] = useState(false);
   const [inviteOpen, setInviteOpen] = useState(false);
+  // v10.153.0 (owner decision 19 Dec 2026): a Personal household has no Invite; "Share this household" asks Couple or Family.
+  const [shareOpen, setShareOpen] = useState(false);
   // v10.49.0 (#32) — the "Invite your partner" prompt after the first entry lands here.
   const [searchParams, setSearchParams] = useSearchParams();
   useEffect(() => {
@@ -168,24 +176,25 @@ export default function Households() {
   if (!cloudEnabled) {
     return (
       <div className="ui-pilot">
-        <PageHead title="Households" subtitle="Local-only mode — set Supabase env vars to enable cloud" />
+        {/* v10.148.0 (Android UX audit #3) — people read this (the demo site is a local-only build): no setup steps. */}
+        <PageHead title="Households" subtitle="This household lives on this device" />
 
         {/* Basic household identity (name/type) still lives on this device even
             without cloud — it just isn't shared with other members/devices. */}
         {active && (
-          <Panel title="Household Settings" sub={active.name}>
+          <Panel title="Household settings" sub={active.name}>
             <div className="p-5 grid sm:grid-cols-2 gap-4">
               <HouseholdNameField name={active.name}
                 onSave={async next => { await renameHousehold(active.id, next); toast('Renamed', 'success'); }} />
               <div>
-                <label htmlFor="households-type" className="mono-label mb-1.5 block">Household Type</label>
+                <label htmlFor="households-type" className="mono-label mb-1.5 block">Household type</label>
                 <Select id="households-type" value={normalizeHouseholdType(active.type)}
                   onChange={e => updateProfile({ household: e.target.value as ProfileTypeKey })}>
                   {HOUSEHOLD_TYPE_ORDER.map(k => (
                     <option key={k} value={k}>{PROFILE_TYPES[k].icon} {PROFILE_TYPES[k].label} — {PROFILE_TYPES[k].desc}</option>
                   ))}
                 </Select>
-                <p className="text-[0.78rem] text-ink-mid mt-1.5">{PROFILE_TYPES[normalizeHouseholdType(active.type)].detail}</p>
+                <p className="text-small text-ink-mid mt-1.5">{PROFILE_TYPES[normalizeHouseholdType(active.type)].detail}</p>
               </div>
             </div>
           </Panel>
@@ -193,18 +202,12 @@ export default function Households() {
 
         <Panel>
           <div className="p-6 max-w-prose">
-            <p className="text-ink-mid leading-relaxed mb-3">
-              Multi-user households require cloud sync. To enable:
-            </p>
-            <ol className="text-ink-mid leading-relaxed list-decimal pl-5 space-y-1 mb-3">
-              <li>Create a Supabase project at supabase.com</li>
-              <li>Run <code className="font-mono text-coral bg-bg3 px-1.5 rounded">db/schema.sql</code> in the SQL Editor</li>
-              <li>Copy your project URL + anon key into <code className="font-mono text-coral bg-bg3 px-1.5 rounded">react/.env.local</code></li>
-              <li>Restart the dev server</li>
-            </ol>
+            {/* v10.147.0 (UX audit F): people, not developers, read this — the setup steps live in README/ARCHITECTURE. */}
             <p className="text-ink-mid leading-relaxed">
-              See <code className="font-mono text-coral bg-bg3 px-1.5 rounded">ARCHITECTURE.md</code> for the full design.
+              Sharing a household needs an account. Sign up to invite your partner or family — everyone then works from
+              the same numbers on their own phone.
             </p>
+            <a href="https://vyact.app/auth/sign-up" className="btn-primary inline-flex mt-4 min-h-[44px] px-5">Sign up</a>
           </div>
         </Panel>
       </div>
@@ -217,14 +220,16 @@ export default function Households() {
       <PageHead
         title="Households"
         subtitle={<>{households.length} household{households.length === 1 ? '' : 's'} · signed in as {session?.user?.email}</>}
-        action={{ label: 'Create Household', icon: true, entity: 'household', onClick: () => setCreateOpen(true) }}
+        action={{ label: 'Create household', icon: true, entity: 'household', onClick: () => setCreateOpen(true) }}
       />
+      {/* v10.148.0 (desktop templates) — one column up to 720px, so labels and their values stay close; phones unchanged. */}
+      <Column>
 
       {/* Household cards — board E · .hh-card: same neu treatment + member
           avatar stack as the household-switch pull-down (HouseholdSheet.tsx);
           only the active card has a roster to show, others fall back to
           their initials. */}
-      <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-3 mb-6">
+      <div className="grid sm:grid-cols-2 gap-3 mb-6">
         {households.map(h => {
           const meta = PROFILE_TYPES[normalizeHouseholdType(h.type)];
           const isActive = h.id === currentHouseholdId;
@@ -246,29 +251,29 @@ export default function Households() {
                   <span className="flex" aria-hidden>
                     {stack.map((m, i) => (
                       <span key={m.id}
-                        className="w-8 h-8 rounded-full flex items-center justify-center font-display font-bold text-[11px]"
+                        className="w-8 h-8 rounded-full flex items-center justify-center font-display font-bold text-caption"
                         style={{
                           background: i === 0 ? 'var(--coral-grad)' : deterministicColor(m.name || m.id),
                           marginLeft: i === 0 ? 0 : -8,
                           boxShadow: '0 0 0 2px var(--canvas)',
                           color: i === 0 ? 'var(--accent-ink)' : '#fff',
                         }}>
-                        {initials(m.name || '?')}
+                        {initialsOf(m.name)}
                       </span>
                     ))}
                   </span>
                 ) : (
-                  <span className="text-2xl" aria-hidden>{meta.icon}</span>
+                  <span className="text-headline" aria-hidden>{meta.icon}</span>
                 )}
                 {isActive
-                  ? <span className="mono-label px-2 py-0.5 rounded-pill flex-shrink-0" style={{ background: 'color-mix(in srgb, var(--accent) 15%, transparent)', color: 'var(--accent-text)' }}>✓ current</span>
+                  ? <span className="mono-label px-2 py-0.5 rounded-full flex-shrink-0" style={{ background: 'color-mix(in srgb, var(--accent) 16%, transparent)', color: 'var(--accent-text)' }}>✓ current</span>
                   : null}
               </div>
               <div className="font-semibold text-ink mb-0.5">{h.name}</div>
-              <div className="text-[12px] text-ink-dim mb-3">
+              <div className="text-meta text-ink-dim mb-3">
                 {meta.label} · {h.baseCurrency}
               </div>
-              <div className="text-[12px] text-ink-dim">
+              <div className="text-meta text-ink-dim">
                 Created {new Date(h.createdAt).toLocaleDateString()}
               </div>
             </button>
@@ -279,19 +284,24 @@ export default function Households() {
       {/* Active household details */}
       {active && (
         <>
-          <div className="display-italic text-2xl text-ink mb-3">
+          <div className="display-italic text-headline text-ink mb-3">
             {active.name} · Members &amp; Activity
           </div>
           <div className="grid lg:grid-cols-2 gap-3.5 mb-3.5">
             <Panel
               title={`Members (${members.length})`}
-              action={can(myRole, 'invite_member')
+              action={can(myRole, 'invite_member') && normalizeHouseholdType(active.type) === 'personal'
+                ? <button onClick={() => setShareOpen(true)} data-testid="share-household"
+                    className="text-small font-medium text-coral hover:opacity-70 flex items-center gap-1 min-h-[44px] px-1">
+                    <Plus size={14} /> Share this household
+                  </button>
+                : can(myRole, 'invite_member')
                 ? <button onClick={() => {
                       // v10.59.0 — Personal is private and Couple has room for one; say so up front.
                       const blocked = inviteBlockedReason(active.type, members.length, invites.length);
                       if (blocked) toast(blocked, 'info'); else setInviteOpen(true);
                     }}
-                    className="text-[13px] font-medium text-coral hover:opacity-70 flex items-center gap-1 min-h-[44px] px-1">
+                    className="text-small font-medium text-coral hover:opacity-70 flex items-center gap-1 min-h-[44px] px-1">
                     <Plus size={14} /> Invite
                   </button>
                 : null}
@@ -299,7 +309,7 @@ export default function Households() {
               {loading
                 ? <div className="text-center py-6 mono-label">Loading…</div>
                 : members.length === 0
-                  ? <EmptyState icon={<UsersIcon size={32} />} message="No members" />
+                  ? <EmptyState icon={<UsersIcon size={22} />} message="No members" />
                   : <MembersList
                       members={members} myRole={myRole}
                       currentUserId={session!.user.id}
@@ -314,7 +324,7 @@ export default function Households() {
               sub={can(myRole, 'invite_member') ? '' : 'view-only'}
             >
               {invites.length === 0
-                ? <EmptyState icon={<Mail size={32} />} message="No pending invitations" />
+                ? <EmptyState icon={<Mail size={22} />} message="No pending invitations" />
                 : <InvitesList invites={invites} canRevoke={can(myRole, 'invite_member')}
                     onRevoked={() => active && loadHouseholdDetails(active.id)} />
               }
@@ -340,7 +350,7 @@ export default function Households() {
           {/* Household settings — type lives on the household record itself, not
               the user's profile, so it's edited here rather than in Settings. */}
           <div className="mt-3.5">
-            <Panel title="Household Settings">
+            <Panel title="Household settings">
               <div className="p-4 max-w-md space-y-4">
                 <HouseholdNameField name={active.name} disabled={!can(myRole, 'edit_household_settings')}
                   onSave={async next => {
@@ -348,7 +358,7 @@ export default function Households() {
                     catch (e) { toast((e as Error).message, 'error'); throw e; }
                   }} />
                 <div>
-                <label htmlFor="households-type" className="mono-label mb-1.5 block">Household Type</label>
+                <label htmlFor="households-type" className="mono-label mb-1.5 block">Household type</label>
                 <Select id="households-type" value={normalizeHouseholdType(active.type)}
                   disabled={!can(myRole, 'edit_household_settings')}
                   onChange={async e => {
@@ -366,7 +376,11 @@ export default function Households() {
                     </option>
                   ))}
                 </Select>
-                <p className="text-[0.78rem] text-ink-mid mt-1.5">{PROFILE_TYPES[normalizeHouseholdType(active.type)].detail}</p>
+                <p className="text-small text-ink-mid mt-1.5">{PROFILE_TYPES[normalizeHouseholdType(active.type)].detail}</p>
+                {/* v10.133.0 (Q5, INT-HH-08): the household's name and type are the owner's to change. */}
+                {!can(myRole, 'edit_household_settings') && (
+                  <p className="text-meta text-ink-dim mt-1">Only the household owner can change this.</p>
+                )}
                 </div>
               </div>
             </Panel>
@@ -374,12 +388,12 @@ export default function Households() {
 
           {/* Danger zone — only what cannot be undone easily: leave and delete (HH2). */}
           <div className="mt-6">
-            <Panel title="Danger Zone">
+            <Panel title="Danger zone">
               <div className="p-4 space-y-3">
                 <div className="flex items-center justify-between gap-3 flex-wrap">
                   <div>
                     <div className="font-semibold text-ink">Leave this household</div>
-                    <div className="text-[0.78rem] text-ink-mid">Sole owner must transfer first.</div>
+                    <div className="text-small text-ink-mid">Sole owner must transfer first.</div>
                   </div>
                   <Button variant="ghost" disabled={households.length <= 1}
                     onClick={() => leaveActive(active)}>
@@ -389,7 +403,7 @@ export default function Households() {
                 <div className="flex items-center justify-between gap-3 flex-wrap">
                   <div>
                     <div className="font-semibold text-terra">Delete household</div>
-                    <div className="text-[0.78rem] text-ink-mid">Permanent. All transactions/members/data gone.</div>
+                    <div className="text-small text-ink-mid">Permanent. All transactions/members/data gone.</div>
                   </div>
                   <Button variant="danger" disabled={!can(myRole, 'delete_household')}
                     onClick={async () => {
@@ -429,6 +443,18 @@ export default function Households() {
       />
 
       {active && (
+        <>
+        <Modal open={shareOpen} onClose={() => setShareOpen(false)} title="Share this household">
+          <p className="text-body text-ink-mid mb-4">A Personal household is just for you. To invite someone, it becomes a Couple or Family household. Your entries stay as they are.</p>
+          <div className="grid gap-2">
+            {(['couple', 'family'] as ProfileTypeKey[]).map(k => (
+              <Button key={k} variant="ghost" full onClick={async () => {
+                try { await updateProfile({ household: k }); setShareOpen(false); setInviteOpen(true); }
+                catch (err) { toast(householdLimitMessage(err) ?? (err as Error).message, 'error'); }
+              }}>{PROFILE_TYPES[k].icon} Make it a {PROFILE_TYPES[k].label} household</Button>
+            ))}
+          </div>
+        </Modal>
         <InviteModal
           open={inviteOpen}
           householdName={active.name}
@@ -436,7 +462,9 @@ export default function Households() {
           onClose={() => setInviteOpen(false)}
           onSent={() => { setInviteOpen(false); if (active) loadHouseholdDetails(active.id); }}
         />
+        </>
       )}
+      </Column>
     </div>
   );
 }
@@ -461,15 +489,15 @@ function MembersList({
         const canRemoveRow = can(myRole, 'remove_member') && m.role !== 'owner' && !isMe;
         return (
           <div key={m.id} className="px-4 py-3 flex flex-wrap items-start gap-3 sm:flex-nowrap sm:items-center">
-            <div className="w-8 h-8 rounded-full bg-coral/15 text-coral font-mono text-xs font-bold flex items-center justify-center flex-shrink-0">
+            <div className="w-8 h-8 rounded-full bg-coral/15 text-coral font-mono text-meta font-bold flex items-center justify-center flex-shrink-0">
               {m.display_name.split(' ').map(p => p[0]).join('').slice(0, 2).toUpperCase()}
             </div>
             <div className="flex-1 min-w-0">
-              <div className="text-[0.86rem] font-semibold text-ink truncate flex items-center gap-2">
+              <div className="text-body font-semibold text-ink truncate flex items-center gap-2">
                 {m.display_name}
                 {isMe && <Badge tone="info">YOU</Badge>}
               </div>
-              <div className="text-[12px] text-ink-dim mt-0.5">
+              <div className="text-meta text-ink-dim mt-0.5">
                 {m.household_role || '—'} · joined {new Date(m.joined_at).toLocaleDateString()}
               </div>
             </div>
@@ -539,8 +567,8 @@ function InvitesList({ invites, canRevoke, onRevoked }: {
               ? <LinkIcon size={14} className="text-coral flex-shrink-0" />
               : <Mail size={14} className="text-ink-dim flex-shrink-0" />}
             <div className="flex-1 min-w-0">
-              <div className="text-[0.86rem] font-semibold text-ink truncate">{displayLabel}</div>
-              <div className="text-[12px] text-ink-dim mt-0.5">
+              <div className="text-body font-semibold text-ink truncate">{displayLabel}</div>
+              <div className="text-meta text-ink-dim mt-0.5">
                 {labelNote}{roleLabel(inv.role)} · {expired ? 'expired' : `expires ${expiry.toLocaleDateString()}`}
               </div>
             </div>
@@ -574,17 +602,18 @@ function CreateHouseholdModal({ open, onClose, onCreated }: {
   onCreated: (name: string, type: ProfileTypeKey, currency: string) => Promise<void>;
 }) {
   const [name, setName] = useState('');
-  const [type, setType] = useState<ProfileTypeKey>('family');
-  const [currency, setCurrency] = useState('USD');
+  // v10.153.0 (owner decision 19 Dec 2026): no type is chosen for the person, and the currency comes from the device.
+  const [type, setType] = useState<ProfileTypeKey | ''>('');
+  const [currency, setCurrency] = useState(() => guessCurrency());
   const [submitting, setSubmitting] = useState(false);
 
   return (
     <Modal open={open} onClose={onClose} title="Create Household">
       <form onSubmit={async e => {
-        e.preventDefault(); if (!name.trim()) return;
+        e.preventDefault(); if (!name.trim() || !type) return;
         setSubmitting(true);
         try {
-          await onCreated(name.trim(), type, currency);
+          await onCreated(name.trim(), type as ProfileTypeKey, currency);
           setName('');
         } catch {
           // fault-ok: onCreated has already said what failed; the typed name, type and currency are kept for a retry
@@ -592,10 +621,11 @@ function CreateHouseholdModal({ open, onClose, onCreated }: {
       }}>
         <Field label="Name"><Input autoFocus value={name} onChange={e => setName(e.target.value)} placeholder="Smith Family · Acme Consulting · …" required /></Field>
         <Field label="Type">
-          <Select value={type} onChange={e => setType(e.target.value as ProfileTypeKey)}>
+          <Select value={type} onChange={e => setType(e.target.value as ProfileTypeKey)} required>
+            <option value="" disabled>Choose: just me, a couple, a family or a business</option>
             {HOUSEHOLD_TYPE_ORDER.map(k => <option key={k} value={k}>{PROFILE_TYPES[k].icon} {PROFILE_TYPES[k].label} — {PROFILE_TYPES[k].desc}</option>)}
           </Select>
-          <p className="text-[0.78rem] text-ink-mid mt-1.5">{PROFILE_TYPES[type].detail}</p>
+          {type && <p className="text-small text-ink-mid mt-1.5">{PROFILE_TYPES[type].detail}</p>}
         </Field>
         <Field label="Base currency">
           <Select value={currency} onChange={e => setCurrency(e.target.value)}>
@@ -604,7 +634,7 @@ function CreateHouseholdModal({ open, onClose, onCreated }: {
         </Field>
         <div className="flex gap-2 mt-5 pt-4 border-t border-line">
           <Button variant="ghost" onClick={onClose} full>Cancel</Button>
-          <Button type="submit" disabled={submitting || !name.trim()} full>
+          <Button type="submit" disabled={submitting || !name.trim() || !type} full>
             {submitting ? 'Creating…' : 'Create'}
           </Button>
         </div>
@@ -667,10 +697,10 @@ function InviteModal({ open, householdId, householdName, onClose, onSent }: {
         <div>
           <div className="text-center mb-4">
             <div className="mx-auto mb-3 h-14 w-14 rounded-full bg-coral/15 text-coral flex items-center justify-center">
-              <LinkIcon size={26} />
+              <LinkIcon size={22} />
             </div>
             <p className="text-ink mb-1 font-semibold">{emailedTo ? 'Invitation sent' : 'Invite link ready'}</p>
-            <p className="text-ink-mid text-[0.84rem]">
+            <p className="text-ink-mid text-body">
               {emailedTo
                 ? <>We emailed it to <strong>{emailedTo}</strong>. They'll also find it in their notifications when they sign in with that address. </>
                 : 'Share it however you like — message, email, in person. '}
@@ -678,7 +708,7 @@ function InviteModal({ open, householdId, householdName, onClose, onSent }: {
             </p>
           </div>
 
-          <div className="well p-3 font-mono text-[0.74rem] text-coral break-all mb-3 select-all">
+          <div className="well p-3 font-mono text-meta text-coral break-all mb-3 select-all">
             {link}
           </div>
 
@@ -691,7 +721,7 @@ function InviteModal({ open, householdId, householdName, onClose, onSent }: {
             </Button>
           </div>
 
-          <div className="rounded-md bg-honey/10 border border-honey/30 px-3 py-2 text-[0.78rem] text-ink-mid">
+          <div className="rounded-r2 bg-honey/10 border border-honey/30 px-3 py-2 text-small text-ink-mid">
             <strong className="text-ink">Heads up:</strong> the link is a bearer secret —
             anyone who has it can join the household. Revoke it from the Pending Invitations
             list if you change your mind. Links expire in 14 days.
@@ -732,7 +762,7 @@ function InviteModal({ open, householdId, householdName, onClose, onSent }: {
             toast(householdLimitMessage(err) ?? (err as Error).message, 'error');
           } finally { setSubmitting(false); }
         }}>
-          <p className="text-ink-mid text-[0.84rem] mb-4">
+          <p className="text-ink-mid text-body mb-4">
             Add their email and Vyact emails them the invitation; they'll also find it in their notifications when
             they sign in with that address. Or leave it empty and share the link yourself.
           </p>
@@ -815,7 +845,7 @@ function ActivityPanel({
   const memberLookup = useMemo(
     () => memberships
       .filter(m => m.user_id)
-      .map(m => ({ userId: m.user_id, name: m.display_name })),
+      .map(m => ({ userId: m.user_id, name: memberDisplayName(m.display_name) })),
     [memberships],
   );
   const ctxWithMembers = useMemo(
@@ -874,7 +904,7 @@ function ActivityPanel({
       </div>
 
       {visible.length === 0 ? (
-        <EmptyState icon={<Activity size={32} />} message={
+        <EmptyState icon={<Activity size={22} />} message={
           activity.length === 0 ? 'No activity yet' : 'No matches for the current filter'
         } />
       ) : (
@@ -893,17 +923,17 @@ function ActivityPanel({
               <button
                 onClick={() => setPage(p => Math.max(1, p - 1))}
                 disabled={page === 1}
-                className="text-[13px] font-medium text-coral hover:bg-bg3 px-3 min-h-[44px] rounded-r2 disabled:opacity-30 disabled:cursor-not-allowed"
+                className="text-small font-medium text-coral hover:bg-bg3 px-3 min-h-[44px] rounded-r2 disabled:opacity-30 disabled:cursor-not-allowed"
               >
                 ← Previous
               </button>
-              <span className="text-[12px] text-ink-dim">
+              <span className="text-meta text-ink-dim">
                 Page {page} of {totalPages}
               </span>
               <button
                 onClick={() => setPage(p => Math.min(totalPages, p + 1))}
                 disabled={page === totalPages}
-                className="text-[13px] font-medium text-coral hover:bg-bg3 px-3 min-h-[44px] rounded-r2 disabled:opacity-30 disabled:cursor-not-allowed"
+                className="text-small font-medium text-coral hover:bg-bg3 px-3 min-h-[44px] rounded-r2 disabled:opacity-30 disabled:cursor-not-allowed"
               >
                 Next →
               </button>
@@ -941,7 +971,7 @@ function HouseholdNameField({ name, disabled = false, onSave }: {
           {busy ? 'Saving…' : 'Save'}
         </Button>
       </div>
-      <p className="text-[12px] text-ink-dim mt-1.5">Visible to all members.</p>
+      <p className="text-meta text-ink-dim mt-1.5">Visible to all members.</p>
     </div>
   );
 }

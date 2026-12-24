@@ -93,6 +93,11 @@ if (!needleRaw) { console.error('usage: node ui-find.mjs <dump.xml> "<needle>" [
 const idxFlag = rest.indexOf('--index');
 const wantIndex = idxFlag !== -1 ? parseInt(rest[idxFlag + 1], 10) : 0;
 const needle = needleRaw.toLowerCase();
+// "Ask Pip" must find the Ask tab, not "Search everything in Vyact, or ask Pip": a label that IS the needle wins.
+if (idxFlag === -1) {
+  const exact = all.find(a => [a.text, a['content-desc']].some(t => (t ?? '').trim().toLowerCase() === needle) && boundsOf(a));
+  if (exact) { const b = boundsOf(exact); if (b.x2 > b.x1 && b.y2 > b.y1) { console.log(`${b.cx} ${b.cy}`); process.exit(0); } }
+}
 
 const matches = all.filter(a => matchesNeedle(a, needle));
 if (matches.length <= wantIndex) {

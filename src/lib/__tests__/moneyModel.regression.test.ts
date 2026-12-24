@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { afterAll, describe, it, expect, vi } from 'vitest';
 import {
   monthlyData, totalBalance, spendByCategory, reportableTxns,
   totalAssets, totalLiabilities, computePulseScore,
@@ -21,6 +21,13 @@ import type {
 // in the ACTUAL current month, not a month hardcoded at whatever date this
 // file was authored. A literal month here is a time-bomb: once wall-clock time
 // moves past it, `thisMonth` no longer matches and the golden values go to 0.
+// v10.153.0 — and the DAY is pinned: a household with only the current month gets its runway from the month-end
+// projection, which depends on how far into the month it is. The 15th of the real current month keeps the golden
+// values the same every day (and the month still the real one).
+const REAL_NOW = new Date();
+vi.useFakeTimers({ toFake: ['Date'] });
+vi.setSystemTime(new Date(REAL_NOW.getFullYear(), REAL_NOW.getMonth(), 15, 12, 0, 0));
+afterAll(() => { vi.useRealTimers(); });
 const MK = nowMonthKey();
 const RATES: ExchangeRates = { USD: 1, GBP: 1, INR: 1, EUR: 1 };
 const PROFILE = { baseCurrency: 'USD', household: 'household', language: 'en' } as unknown as Profile;

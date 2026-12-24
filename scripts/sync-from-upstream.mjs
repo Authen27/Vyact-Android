@@ -23,7 +23,7 @@
 // Exit 0 = clean, 1 = merge conflicts to resolve or orphans reported, 2 = bad args.
 
 import { execFileSync } from 'node:child_process';
-import { cpSync, readFileSync, writeFileSync, existsSync, readdirSync, mkdtempSync, mkdirSync, statSync } from 'node:fs';
+import { cpSync, readFileSync, writeFileSync, existsSync, readdirSync, mkdtempSync, mkdirSync, statSync, rmSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { tmpdir } from 'node:os';
 
@@ -93,8 +93,18 @@ for (const f of MERGED) {
 //    overlay), and a substring test let 'android/' satisfy '/android/' once already.
 let gi = existsSync('.gitignore') ? readFileSync('.gitignore', 'utf8') : '';
 const giLines = new Set(gi.split(/\r?\n/).map(l => l.trim()));
-for (const line of ['/android/', '/ios/', '/assets/', '/node_modules/', '/dist/', '*.tsbuildinfo']) if (!giLines.has(line)) gi += (gi.endsWith('\n') ? '' : '\n') + line + '\n';
+// The Firebase lines are secrets of the build (CLAUDE.md, "Secrets and files"); the 10.151 sync dropped them once.
+for (const line of ['/android/', '/ios/', '/assets/', '/node_modules/', '/dist/', '*.tsbuildinfo',
+  'google-services.json', '*-adminsdk-*.json', 'service-account*.json']) if (!giLines.has(line)) gi += (gi.endsWith('\n') ? '' : '\n') + line + '\n';
 writeFileSync('.gitignore', gi);
+
+// 4b) Upstream files the fork never takes:
+//     - vite.config.d.ts, a stale emit upstream tracks: at the fork's root Vite would load it instead of vite.config.ts
+//       (check-overlay-registered fails on it);
+//     - test helpers that statically import the monorepo's supabase/ code, which the fork does not have: they break
+//       `tsc --noEmit`, and the tests that use them cannot run here anyway.
+const NEVER_TAKE = ['vite.config.d.ts', 'src/lib/__tests__/helpers/fcmAccount.ts'];
+for (const f of NEVER_TAKE) if (existsSync(f)) rmSync(f);
 
 // 5) Record what we synced to (baseline for drift check).
 const ver = JSON.parse(readFileSync('package.json', 'utf8')).version;

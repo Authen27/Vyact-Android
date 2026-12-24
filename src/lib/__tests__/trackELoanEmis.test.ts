@@ -92,7 +92,8 @@ describe('Loan EMIs in Recurring (Track E, E6a)', () => {
     expect(page).toMatch(/await upsertDebt\(\{ \.\.\.row\.debt, autoRecord: !row\.autoRecord \}\)/);
     // v10.109.0 (R-1): the loan opens with Record automatically already on.
     expect(page).toMatch(/if \(!row\.autoRecord && row\.needs\.length\) \{[\s\S]*?openEditDebt\(row\.debt, \{ mode: \x27edit\x27, debtId: row\.debt\.id, autoRecord: true \}\);/);
-    expect(page).toMatch(/schedules\.filter\(s => !isLoanEmiSchedule\(s\)\)/);
+    // v10.149.0: a schedule held for Undo is left out too (interaction audit #1).
+    expect(page).toMatch(/schedules\.filter\(s => !isLoanEmiSchedule\(s\)( && !heldSchedules\.has\(s\.id\))?\)/);
     expect(page).toMatch(/navigate\(`\/debts\?pay=\$\{row\.debt\.id\}`\)/);
     expect(page).not.toMatch(/this schedule no longer posts/);
   });

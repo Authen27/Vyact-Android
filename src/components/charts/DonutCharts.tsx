@@ -26,7 +26,7 @@ interface DonutProps {
 
 export function CategoryDonut({ data, currency, monthKey, animate = true }: DonutProps) {
   if (!data.length) {
-    return <div className="text-center py-9 text-ink-dim font-mono text-xs uppercase tracking-wider">No data</div>;
+    return <div className="text-center py-9 text-ink-dim font-mono text-meta uppercase tracking-wider">No data</div>;
   }
   const total = data.reduce((sum, entry) => sum + entry.amount, 0);
   const enriched = data.map(entry => {
@@ -61,26 +61,26 @@ export function CategoryDonut({ data, currency, monthKey, animate = true }: Donu
           </PieChart>
         </ResponsiveContainer>
         <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
-          <div className="num font-semibold text-[1.3rem] leading-none text-ink">{fmtShort(total, currency)}</div>
-          <div className="font-mono text-[0.55rem] tracking-[0.14em] uppercase text-ink-dim mt-0.5">Total</div>
+          <div className="num font-semibold text-title leading-none text-ink">{fmtShort(total, currency)}</div>
+          <div className="font-mono text-caption tracking-[0.14em] uppercase text-ink-dim mt-0.5">Total</div>
         </div>
       </div>
       <motion.div className="flex flex-col min-w-0 gap-1 max-h-[200px] overflow-y-auto" variants={staggerContainer} initial={animate ? 'hidden' : false} animate="visible">
         {enriched.map(entry => {
           const pct = Math.round(entry.amount / total * 100);
           const row = (
-            <div className="grid grid-cols-[10px_minmax(0,1fr)_auto_auto] gap-2 items-center py-1 border-b border-line text-[0.74rem] text-ink-mid min-w-0">
+            <div className="grid grid-cols-[10px_minmax(0,1fr)_auto_auto] gap-2 items-center py-1 border-b border-line text-meta text-ink-mid min-w-0">
               <div className="w-2 h-2 rounded-full" style={{ background: entry.color }} />
               <div className="font-medium text-ink min-w-0 [overflow-wrap:anywhere]">{entry.name}</div>
-              <div className="font-mono text-[0.68rem] text-ink">{fmtShort(entry.amount, currency)}</div>
-              <div className="font-mono text-[0.6rem] text-ink-dim w-8 text-right">{pct}%</div>
+              <div className="num text-caption text-ink">{fmtShort(entry.amount, currency)}</div>
+              <div className="font-mono text-caption text-ink-dim w-8 text-right">{pct}%</div>
             </div>
           );
           return (
             <motion.div key={entry.catId} variants={staggerItem}>
               {monthKey ? (
                 <Link to={`/transactions?type=expense&cat=${entry.catId}&month=${monthKey}`}
-                  className="block rounded-md hover:bg-bg3 transition-colors -mx-1 px-1">
+                  className="block rounded-r2 hover:bg-bg3 transition-colors -mx-1 px-1">
                   {row}
                 </Link>
               ) : row}

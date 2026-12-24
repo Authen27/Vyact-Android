@@ -45,9 +45,13 @@ describe('topics and consent', () => {
   });
 
   it('CON-UNIT-WA-D-003 · marketing needs opt-in, insights needs opt-in, a muted topic is refused', () => {
-    expect(refusalFor(TEMPLATES.weekly_summary, DEFAULT_PREFS)).toBe('marketing_consent_required');
+    // v10.132.0 (Q4, Q-WA-01): the weekly summary is an insight, like the digest; a nudge is still marketing.
+    expect(refusalFor(TEMPLATES.weekly_summary, DEFAULT_PREFS)).toBe('insights_consent_required');
+    expect(refusalFor(TEMPLATES.balance_stale_nudge, DEFAULT_PREFS)).toBe('marketing_consent_required');
     expect(refusalFor(TEMPLATES.payday_headroom, DEFAULT_PREFS)).toBe('insights_consent_required');
-    expect(refusalFor(TEMPLATES.budget_threshold_alert, { ...DEFAULT_PREFS, muted_topics: ['budgets'] })).toBe('muted');
+    // v10.142.0: Meta kept the budget alert as Marketing, so it needs marketing first; then a mute still counts.
+    expect(refusalFor(TEMPLATES.budget_threshold_alert, DEFAULT_PREFS)).toBe('marketing_consent_required');
+    expect(refusalFor(TEMPLATES.budget_threshold_alert, { ...DEFAULT_PREFS, marketing_opt_in: true, muted_topics: ['budgets'] })).toBe('muted');
     // A marketing-classed template needs marketing even if its topic is utility-by-default.
     expect(consentOf(TEMPLATES.runway_shift_alert)).toBe('marketing');
     // Muting bills does nothing: the alert still goes.
@@ -64,9 +68,13 @@ describe('topics and consent', () => {
     const bills = applyPrefCommand(DEFAULT_PREFS, { kind: 'stop', topic: 'bills' });
     expect(bills.prefs).toEqual(DEFAULT_PREFS);
     expect(bills.reply).toContain("can't be switched off here");
+    const tips = applyPrefCommand(DEFAULT_PREFS, { kind: 'start', topic: 'tips' });
+    expect(tips.reply).toContain('only come once you turn on');             // START never grants marketing consent
+    expect(tips.prefs.marketing_opt_in).toBe(false);
+    // v10.132.0 (Q4): the weekly summary waits for insights, which START never grants either.
     const weekly = applyPrefCommand(DEFAULT_PREFS, { kind: 'start', topic: 'weekly' });
-    expect(weekly.reply).toContain('only come once you turn on');           // START never grants marketing consent
-    expect(weekly.prefs.marketing_opt_in).toBe(false);
+    expect(weekly.reply).toBe('Weekly summaries are unmuted. They start once you turn on insights in the app: Settings › WhatsApp.');
+    expect(weekly.prefs.insights_opt_in).toBe(false);
   });
 
   it('CON-UNIT-WA-D-005 · every quick reply in the manifest is answered, or is a named W3 button', () => {
@@ -98,11 +106,14 @@ describe('what the scheduler sends', () => {
       ],
     });
     expect(sends).toEqual([
-      { template: 'large_transaction_alert', householdId: 'h', toProfileId: 'bob', values: ['18,000', 'HDFC card'], dedupeKey: 'txn:big' },
-      { template: 'large_transaction_alert', householdId: 'h', toProfileId: 'bob', values: ['20,000', 'HDFC card'], dedupeKey: 'txn:usd' },
+      { template: 'large_transaction_alert', householdId: 'h', currency: 'INR', toProfileId: 'bob', values: ['₹18,000', 'HDFC card'], dedupeKey: 'txn:big' },
+      { template: 'large_transaction_alert', householdId: 'h', currency: 'INR', toProfileId: 'bob', values: ['₹20,000', 'HDFC card'], dedupeKey: 'txn:usd' },
     ]);
-    expect(largeSpendAlerts({ household: { id: 'h', base_currency: 'USD' }, members: MEMBERS, thresholds: {},
-      accountNames: { 'acc-1': 'x' }, txns: [txn({ amount: 99999, created_by: 'zed' })] })).toEqual([]);   // ₹ in the text
+    // v10.138.0: a household in another currency is told in its own (the template has no ₹ of its own).
+    const usd = largeSpendAlerts({ household: { id: 'h', base_currency: 'USD' }, members: MEMBERS, thresholds: {},
+      accountNames: { 'acc-1': 'x' }, txns: [txn({ amount: 99999, created_by: 'zed' })] });
+    expect(usd.length).toBe(MEMBERS.length);
+    expect(usd.map((s) => [s.currency, s.values[0]])).toEqual(MEMBERS.map(() => ['USD', '$99,999']));
   });
 
   it('CON-UNIT-WA-D-007 · a budget line at 80–99% alerts once per period, with the Budgets screen’s own spend figure', () => {
@@ -121,8 +132,8 @@ describe('what the scheduler sends', () => {
     // The client's own function over the same rows gives the same spend.
     const client = clientSpend(txns.map(rowToTxn) as unknown as ClientTxn[], '2026-09-01', '2026-09-30', 'INR', {});
     expect(client.food_dining).toBe(4000);
-    expect(sends).toEqual([{ template: 'budget_threshold_alert', householdId: 'h', toProfileId: 'alice',
-      values: ['Food & Dining', '80', '9', '1,000'], dedupeKey: 'budget:b-9:food_dining:80' }]);   // groceries is at 100%: no "still in the pot"
+    expect(sends).toEqual([{ template: 'budget_threshold_alert', householdId: 'h', currency: 'INR', toProfileId: 'alice',
+      values: ['Food & Dining', '80', '9', '₹1,000'], dedupeKey: 'budget:b-9:food_dining:80' }]);   // groceries is at 100%: no "still in the pot"
   });
 
   it('CON-UNIT-WA-D-008 · W3b: a row still labelled in another currency counts at face value; it no longer silences the alert', () => {
@@ -135,7 +146,7 @@ describe('what the scheduler sends', () => {
     });
     expect(sends).toHaveLength(1);
     expect(sends[0].dedupeKey).toBe('budget:b:food_dining:80');
-    expect(sends[0].values.at(-1)).toBe('490');   // 5,000 − (4,500 + 10)
+    expect(sends[0].values.at(-1)).toBe('₹490');   // 5,000 − (4,500 + 10)
   });
 
   it('CON-UNIT-WA-D-009 · split settled, weekly summary and stale balances', () => {
@@ -181,7 +192,7 @@ describe('bill reminders and "paid X" (W2b)', () => {
       sched({ id: 'pay', txn_template: { type: 'income', amount: 92000, currency: 'INR', description: 'Salary', category: 'salary' } }),
       sched({ id: 'later', next_due_date: '2026-09-26' }),
     ] });
-    expect(sends).toEqual([{ template: 'bill_due_reminder', householdId: 'h', toProfileId: 'alice',
+    expect(sends).toEqual([{ template: 'bill_due_reminder', householdId: 'h', currency: 'INR', toProfileId: 'alice',
       values: ['Rent', '₹25,000', '25 Sep', 'Rent'], dedupeKey: 'bill:44444444-4444-4444-8444-444444444444:2026-09-25' }]);
   });
 
@@ -191,7 +202,7 @@ describe('bill reminders and "paid X" (W2b)', () => {
       sched({ id: 'fresh', next_due_date: '2026-09-27' }),             // 1 day: not yet
       sched({ id: 'auto', next_due_date: '2026-09-25', auto_confirm: true }),
     ] });
-    expect(sends).toEqual([{ template: 'bill_overdue_reminder', householdId: 'h', toProfileId: 'alice',
+    expect(sends).toEqual([{ template: 'bill_overdue_reminder', householdId: 'h', currency: 'INR', toProfileId: 'alice',
       values: ['Rent', 'three days ago', '₹25,000', 'Rent'], dedupeKey: 'bill:44444444-4444-4444-8444-444444444444:2026-09-25' }]);
     // The same occurrence's due-day reminder and overdue reminder are different events, so both can go.
     expect(billReminders({ today: '2026-09-25', approvers: [MEMBERS[0]], schedules: [sched({ next_due_date: '2026-09-25' })] })[0].dedupeKey)

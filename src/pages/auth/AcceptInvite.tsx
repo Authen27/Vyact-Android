@@ -90,7 +90,7 @@ export default function AcceptInvite() {
             <Link to={`/auth/sign-in?next=${next}`}>
               <Button full>Sign in</Button>
             </Link>
-            <Link to={`/auth/sign-up?next=${next}`} className="block text-coral hover:underline text-sm font-medium">
+            <Link to={`/auth/sign-up?next=${next}`} className="block text-coral hover:underline text-body font-medium">
               Don't have an account? Sign up
             </Link>
           </div>
@@ -105,8 +105,8 @@ export default function AcceptInvite() {
         <div className="text-center">
           <CheckCircle size={48} className="mx-auto text-sage mb-4" />
           <p className="text-ink-mid mb-2">Invitation accepted.</p>
-          <p className="text-ink-dim text-sm">Switching to your new household…</p>
-          {householdId && <code className="block mt-3 font-mono text-[11px] text-ink-dim">{householdId}</code>}
+          <p className="text-ink-dim text-body">Switching to your new household…</p>
+          {householdId && <code className="block mt-3 font-mono text-caption text-ink-dim">{householdId}</code>}
         </div>
       </AuthShell>
     );
@@ -117,8 +117,8 @@ export default function AcceptInvite() {
       <div className="text-center">
         <AlertTriangle size={48} className="mx-auto text-terra mb-4" />
         <p className="text-ink-mid mb-2">Something went wrong:</p>
-        <p className="text-terra text-[0.84rem] mb-5 font-mono">{error}</p>
-        <p className="text-ink-dim text-sm mb-5">
+        <p className="text-terra text-body mb-5 font-mono">{error}</p>
+        <p className="text-ink-dim text-body mb-5">
           Common reasons: token expired, already accepted, or sent to a different email than you're signed in with.
         </p>
         <Link to="/dashboard">

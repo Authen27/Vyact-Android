@@ -17,7 +17,7 @@ import type {
   Notification, NotifType, NotifPriority, NotifActionSpec, NotificationPrefs,
   RecurringSchedule, Transaction, Budget, BudgetAllocation, Debt, Account, ExchangeRates, SharedSplit, AppRole,
 } from '../types';
-import { uid, today, getMonthKey, fmt, convert } from './format';
+import { uid, today, dateKeyIn, getMonthKey, fmt, convert } from './format';
 import { upcomingSchedules, isLoanEmiSchedule } from './recurring';
 import { spendByCategoryInRange, spendByCategory } from './calculations';
 import { getCat } from '../constants';
@@ -171,6 +171,25 @@ export function notificationOccurrence(n: Pick<Notification, 'dueAt'>): string |
  * The bell lists these as "Needs you" above Today and Earlier and keeps each one there until it is
  * handled, instead of letting a bill to approve fall into "Earlier" once a day passes.
  */
+/**
+ * v10.148.1 — when a card arrived, in the fewest characters: "now", "12m", "3h", "Yesterday", a weekday within the
+ * week ("Mon"), then "5 Dec" ("5 Dec 2025" in another year). Every row in the sheet shows it.
+ */
+export function notifTime(iso: string, now: Date = new Date()): string {
+  const t = new Date(iso);
+  if (!Number.isFinite(t.getTime())) return '';
+  const mins = Math.max(0, Math.floor((now.getTime() - t.getTime()) / 60000));
+  if (mins < 1) return 'now';
+  if (mins < 60) return `${mins}m`;
+  const startOf = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+  const days = Math.round((startOf(now) - startOf(t)) / 86400000);
+  if (days === 0) return `${Math.floor(mins / 60)}h`;
+  if (days === 1) return 'Yesterday';
+  if (days < 7) return t.toLocaleDateString('en-GB', { weekday: 'short' });
+  const dm = t.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
+  return t.getFullYear() === now.getFullYear() ? dm : `${dm} ${t.getFullYear()}`;
+}
+
 export function needsYou(n: Pick<Notification, 'status' | 'priority' | 'actions'>): boolean {
   return n.status === 'unread' && n.priority === 'P1' && (n.actions?.length ?? 0) > 0;
 }
@@ -285,6 +304,27 @@ export function budgetThresholdLines(
   return out;
 }
 
+/** Within half a percent of the limit counts as "exactly used" (rounding, a few cents of FX). */
+const FULL_TOLERANCE = 0.005;
+
+/**
+ * v10.148.1 — what a budget line past 80% means for the person:
+ * - 'over': spent more than the limit (the only case that needs them);
+ * - 'paid_in_full': at the limit, and every entry behind it was posted by a recurring schedule (rent, a
+ *   mortgage, a subscription): the bill is paid, nothing to do;
+ * - 'used_up': at the limit through everyday spending;
+ * - 'nearing': 80% or more, still under.
+ */
+export function budgetLineKind(
+  line: Pick<BudgetThresholdLine, 'category' | 'start' | 'end' | 'limit' | 'spent'>,
+  txns: Pick<Transaction, 'type' | 'category' | 'date' | 'recurringScheduleId'>[],
+): 'over' | 'paid_in_full' | 'used_up' | 'nearing' {
+  if (line.spent > line.limit * (1 + FULL_TOLERANCE)) return 'over';
+  if (line.spent < line.limit * (1 - FULL_TOLERANCE)) return 'nearing';
+  const behind = txns.filter(t => t.type === 'expense' && t.category === line.category && t.date >= line.start && t.date <= line.end);
+  return behind.length > 0 && behind.every(t => !!t.recurringScheduleId) ? 'paid_in_full' : 'used_up';
+}
+
 export function budgetThresholdNotifs(
   budgets: Budget[], allocations: BudgetAllocation[], txns: Transaction[],
   prefs: NotificationPrefs, existing: Notification[], ctx: Ctx, now: string = today(ctx.tz),
@@ -296,13 +336,32 @@ export function budgetThresholdNotifs(
     const key = `budget_threshold:${line.budgetId}:${line.category}:${line.start}:${line.threshold}`;
     if (existing.some(n => n.dedupeKey === key)) continue;
     const remaining = Math.max(0, line.limit - line.spent);
+    const label = getCat(line.category).label;
+    const deepLink = `/budgets?budgetId=${line.budgetId}`;
+    const kind = budgetLineKind(line, txns);
+    if (kind === 'paid_in_full') {
+      // v10.148.1 (notification critique, step 1) — a fixed bill paid in full is DONE, not a warning: the
+      // mortgage posting on the 1st put "Rent / Mortgage at 100%" under "Needs you" in red every month.
+      out.push({
+        ...base('budget_threshold', key, ctx), priority: 'P2', tint: 'var(--good)',
+        title: `${label} paid for ${line.period}`,
+        body: `${fmt(line.spent, cur)} of ${fmt(line.limit, cur)} · nothing left to do`,
+        budgetId: line.budgetId, amountRef: 0, deepLink,
+      });
+      continue;
+    }
+    // Only an overspend needs the person. Nearing the limit, or using it up exactly, is a heads-up (P2):
+    // it sits under Today / Earlier, not "Needs you", and is never red.
+    const over = kind === 'over';
     out.push({
       ...base('budget_threshold', key, ctx),
-      tint: line.threshold === 100 ? 'var(--crit)' : 'var(--warn)',
-      title: `${getCat(line.category).label} at ${Math.round(line.share * 100)}% of the ${line.period} budget`,
-      body: line.spent > line.limit ? `${fmt(line.spent - line.limit, cur)} over` : `${fmt(remaining, cur)} left`,
-      budgetId: line.budgetId, amountRef: remaining,
-      deepLink: `/budgets?budgetId=${line.budgetId}`,
+      priority: over ? 'P1' : 'P2',
+      tint: over ? 'var(--crit)' : 'var(--warn)',
+      title: over ? `${label} is over the ${line.period} budget`
+        : kind === 'used_up' ? `${label} budget used up for ${line.period}`
+        : `${label} at ${Math.round(line.share * 100)}% of the ${line.period} budget`,
+      body: over ? `${fmt(line.spent - line.limit, cur)} over` : kind === 'used_up' ? 'Nothing left in it this period' : `${fmt(remaining, cur)} left`,
+      budgetId: line.budgetId, amountRef: remaining, deepLink,
       actions: [A('review', 'Review budget', 'primary'), A('see_txns', 'See transactions', 'ghost')],
     });
   }
@@ -379,9 +438,13 @@ export function staleBalanceNotifs(accounts: Account[], prefs: NotificationPrefs
 // ── v10.107.0 — Pip's proactive nudges ──────────────────────────────────────
 //
 // Pip speaks first only when something is worth knowing, and rarely: at most PIP_NUDGE_DAILY_CAP a
-// day and PIP_NUDGE_WEEKLY_CAP a week across every kind, P2 (in the bell, never pushed), each with
-// its own switch in Settings › Notifications ("fewer like this" is turning that kind off). A nudge
-// opens Pip with its question in the field (/chat?ask=…); nothing is asked or sent for the person.
+// day and PIP_NUDGE_WEEKLY_CAP a week across every kind, P2, each with its own switch in Settings ›
+// Notifications ("fewer like this" is turning that kind off). A nudge opens Pip with its question in
+// the field (/chat?ask=…); nothing is asked or sent for the person.
+// v10.135.0 (Track Q7; owner, 20 Oct 2026: "a Pip inbox while closed"): the server raises them too
+// (serverEngine.notificationsOnServer), so they wait in the bell when the app was closed, under the same
+// allowance counted across the device's and the server's; a device whose "Pip's nudges" switch is on
+// (PushPrefs.pipNudges, off by default) also gets them on its lock screen.
 // Every figure is computed here from the ledger, the same way the Transactions page totals it.
 
 export const PIP_NUDGE_DAILY_CAP = 1;
@@ -392,11 +455,20 @@ const PIP_NUDGE_PREFIX = 'pip:';
 
 const askPip = (question: string) => `/chat?ask=${encodeURIComponent(question)}`;
 
-/** How many more Pip nudges may be raised now (0 when the day's or the week's are used). */
-export function pipNudgeRoom(existing: Notification[], nowMs = Date.now()): number {
-  const pip = existing.filter(n => n.dedupeKey?.startsWith(PIP_NUDGE_PREFIX));
-  const startOfDay = new Date(nowMs); startOfDay.setHours(0, 0, 0, 0);
-  const today_ = pip.filter(n => Date.parse(n.createdAt) >= startOfDay.getTime()).length;
+/**
+ * How many more Pip nudges may be raised now (0 when the day's or the week's are used). The day is the
+ * device's, or `tz`'s on the server (the household's zone).
+ */
+export function pipNudgeRoom(existing: Notification[], nowMs = Date.now(), tz?: string | null): number {
+  const seen = new Set<string>();
+  const pip = existing.filter(n => {
+    // A key listed twice (the server's own list and the dated Pip rows) counts once, with its date.
+    if (!n.dedupeKey?.startsWith(PIP_NUDGE_PREFIX) || !Number.isFinite(Date.parse(n.createdAt)) || seen.has(n.dedupeKey)) return false;
+    seen.add(n.dedupeKey);
+    return true;
+  });
+  const day = dateKeyIn(new Date(nowMs), tz);
+  const today_ = pip.filter(n => dateKeyIn(new Date(n.createdAt), tz) === day).length;
   const week = pip.filter(n => Date.parse(n.createdAt) >= nowMs - 7 * 86_400_000).length;
   return Math.max(0, Math.min(PIP_NUDGE_DAILY_CAP - today_, PIP_NUDGE_WEEKLY_CAP - week));
 }
@@ -456,7 +528,7 @@ export function pipNudgeNotifs(
   txns: Transaction[], prefs: NotificationPrefs, existing: Notification[], ctx: Ctx,
   now: string = today(ctx.tz), nowMs = Date.now(),
 ): Notification[] {
-  const room = pipNudgeRoom(existing, nowMs);
+  const room = pipNudgeRoom(existing, nowMs, ctx.tz);
   if (room <= 0) return [];
   const candidates = [
     typeEnabled(prefs, 'trend_alert') ? categoryTrendNudge(txns, existing, ctx, now) : null,

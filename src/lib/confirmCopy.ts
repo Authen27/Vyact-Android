@@ -185,7 +185,7 @@ export function verificationCodeRequest(p: { email: string; action: string; rese
   return {
     title: 'Enter the code we emailed',
     lines: [`Sent to ${p.email} to confirm: ${p.action}.`],
-    input: { label: '6-digit code', code: true },
+    input: { label: 'Code from the email', code: true },
     resend: { seconds: 45, run: p.resend },
     action: 'Confirm',
     tone: 'primary',

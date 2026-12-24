@@ -161,6 +161,20 @@ export function rangeLabel(range: { from: string; to: string }): string {
   return `${formatRangeDay(range.from)} – ${formatRangeDay(range.to)}`;
 }
 
+/** Past this many days a custom range ending today is named by its start ("Since 3 Feb 2025"), not its length. */
+export const NAMED_DAYS_MAX = 120;
+
+/**
+ * v10.150.0 — a name for a custom range that ends today: "Last 60 days" (what Day narrows to), or "Since 3 Feb 2025"
+ * for a longer one. Null for a range that ends on another day: its dates are its name.
+ */
+export function customRangeName(range: { from: string; to: string }, now: string = today()): string | null {
+  if (range.to !== now || range.from > range.to) return null;
+  const days = Math.round((Date.parse(`${range.to}T00:00:00Z`) - Date.parse(`${range.from}T00:00:00Z`)) / 86_400_000) + 1;
+  if (days === 1) return "Today";
+  return days <= NAMED_DAYS_MAX ? `Last ${days} days` : `Since ${formatRangeDay(range.from)}`;
+}
+
 // URL contract: /reports?range=last-6m&group=month, or range=custom&start=…&end=….
 // `start`/`end`, not `from`/`to`: Reports already reads `from=savings`.
 export function rangeFromParams(params: URLSearchParams, firstDate: string | null, now: string = today()): ReportRange {
@@ -178,4 +192,25 @@ export function writeRangeParams(params: URLSearchParams, range: ReportRange, gr
 
 export function groupingFromParam(value: string | null, fallback: ReportPeriod = 'month'): ReportPeriod {
   return GROUPINGS.includes(value as ReportPeriod) ? value as ReportPeriod : fallback;
+}
+
+/**
+ * v10.149.0 (owner critique #2) — the start of the latest window, ending at `to`, that `grouping` can draw without
+ * being coarsened (at most MAX_BUCKETS bars). Choosing Day over a year used to switch silently to Week: the tab the
+ * person pressed never lit up. Now the range comes to the grouping instead, and the page says so.
+ */
+export function fittingFrom(grouping: ReportPeriod, to: string): string {
+  const step = (iso: string, n: number) => {
+    const d = new Date(`${iso}T00:00:00Z`);
+    if (grouping === 'day') d.setUTCDate(d.getUTCDate() + n);
+    else if (grouping === 'week') d.setUTCDate(d.getUTCDate() + 7 * n);
+    else if (grouping === 'month') d.setUTCMonth(d.getUTCMonth() + n);
+    else if (grouping === 'quarter') d.setUTCMonth(d.getUTCMonth() + 3 * n);
+    else d.setUTCFullYear(d.getUTCFullYear() + n);
+    return d.toISOString().slice(0, 10);
+  };
+  let from = step(to, -(MAX_BUCKETS - 1));
+  // Partial weeks and quarters can add a bucket at either end: walk forward until it fits.
+  while (calendarBuckets({ from, to }, grouping).length > MAX_BUCKETS) from = step(from, 1);
+  return from;
 }
