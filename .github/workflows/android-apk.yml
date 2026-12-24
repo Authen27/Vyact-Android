@@ -55,7 +55,7 @@ jobs:
       - name: Set up Node
         uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version: 24
           cache: npm
 
       # Fails the run if an Android edit was wiped by a sync, or an overlay file is unregistered or
@@ -155,7 +155,7 @@ jobs:
       # Node 22 for scripts/pip-native-probe.mjs (global WebSocket + fetch).
       - uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version: 24
 
       - name: Download APK
         run: bash scripts/ci-release.sh get app-debug.apk .
@@ -221,7 +221,7 @@ jobs:
 
       - uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version: 24
           cache: npm
 
       - run: npm ci
