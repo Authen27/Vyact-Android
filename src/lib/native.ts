@@ -8,6 +8,7 @@ import { App } from '@capacitor/app';
 import { Browser } from '@capacitor/browser';
 import { LocalNotifications } from '@capacitor/local-notifications';
 import { supabase, APP_URL } from './supabase';
+import { oauthCallbackAction, readOAuthState, settleOAuth } from './oauthCallback';
 
 export const isNative = (): boolean => Capacitor.isNativePlatform();
 
@@ -147,12 +148,16 @@ export function initNativeShell(): void {
     // WebView (where the PKCE verifier was stored), so the user is retained in
     // the native app instead of being dropped on the web build.
     if (url.startsWith(OAUTH_CALLBACK_URL)) {
+      // Only a callback for a sign-in this app just started, and never a code twice (oauthCallback.ts).
+      const { pendingAt, lastCode } = readOAuthState();
+      const action = oauthCallbackAction(url, pendingAt, lastCode);
+      if (action.act === 'ignore') { console.warn('OAuth callback ignored:', action.reason); return; }
       try {
-        const code = new URL(url).searchParams.get('code');
-        if (code && supabase) await supabase.auth.exchangeCodeForSession(code);
+        if (supabase) await supabase.auth.exchangeCodeForSession(action.code);
       } catch (e) {
         console.warn('OAuth callback exchange failed:', e);
       } finally {
+        settleOAuth(action.code);
         void Browser.close().catch(() => {});
       }
       return;

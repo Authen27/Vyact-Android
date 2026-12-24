@@ -3,6 +3,7 @@
 // signUp, etc. without knowing about Supabase internals.
 
 import { sb, APP_URL } from './supabase';
+import { markOAuthPending } from './oauthCallback';
 import { POLICY_VERSION } from './policyVersion';
 import { disablePush } from './webPush';
 import { deviceTimeZone } from './householdTimezone';
@@ -63,7 +64,8 @@ export async function signInOAuth(provider: 'google' | 'apple' | 'github') {
   if (error) throw error;
   if (native && data?.url) {
     // The deep-link callback (see initNativeShell) completes the session and
-    // closes this browser.
+    // closes this browser. It acts only while this sign-in is marked pending.
+    markOAuthPending();
     await Browser.open({ url: data.url });
   }
 }
