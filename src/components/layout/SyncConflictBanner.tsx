@@ -18,6 +18,7 @@
 //   • "Dismiss" discards (the previous behaviour), kept for genuine give-ups.
 //   • Cloud-mode-only — guarded by typeof checks; local-mode never sees it.
 
+import { AlertTriangle } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useStore } from '../../store';
 
@@ -92,11 +93,11 @@ export default function SyncConflictBanner() {
   return (
     <div
       role="alert"
-      className="mb-4 rounded-r2 border border-terra/40 bg-terra/10 px-4 py-3 text-sm text-ink"
+      className="mb-4 rounded-r2 border border-terra/40 bg-terra/10 px-4 py-3 text-body text-ink"
       data-testid="sync-conflict-banner"
     >
       <div className="flex items-start gap-3">
-        <span aria-hidden="true">⚠️</span>
+        <AlertTriangle aria-hidden size={16} className="shrink-0 mt-0.5" style={{ color: 'var(--warn-text)' }} />
         <div className="flex-1">
           <div className="font-medium">{parts.join(' · ')} — not saved to the cloud</div>
           <div className="mt-0.5 text-ink-mid">
@@ -111,7 +112,7 @@ export default function SyncConflictBanner() {
             type="button"
             onClick={reapply}
             disabled={busy}
-            className="rounded-r2 min-h-[36px] border border-coral/40 bg-coral/10 px-2 py-1 text-xs font-medium text-coral hover:bg-coral/20 disabled:opacity-60"
+            className="rounded-r2 min-h-[36px] border border-coral/40 bg-coral/10 px-2 py-1 text-meta font-medium text-coral hover:bg-coral/15 disabled:opacity-60"
           >
             {busy ? 'Re-applying…' : 'Refresh & re-apply'}
           </button>
@@ -119,7 +120,7 @@ export default function SyncConflictBanner() {
             type="button"
             onClick={dismiss}
             disabled={busy}
-            className="rounded-r2 min-h-[36px] border border-ink/20 px-2 py-1 text-xs font-medium hover:bg-ink/5 disabled:opacity-60"
+            className="rounded-r2 min-h-[36px] border border-ink/15 px-2 py-1 text-meta font-medium hover:bg-ink/10 disabled:opacity-60"
           >
             Dismiss
           </button>

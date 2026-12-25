@@ -134,10 +134,17 @@ export type AssistantIntentId =
    *  to save for. Every figure is computed in resolve(); the model only explains it. */
   | 'interpret.review' | 'interpret.subscriptions'
   | 'forecast.emergency_fund' | 'forecast.surplus' | 'forecast.save_for'
+  /** v10.154.0 — a savings goal with a target and a date or age: is the plan on track, and what does it need each month. */
+  | 'forecast.goal'
   /** v10.107.0 — a general money concept ("what is an SIP?"): answered from Learn, not the model. */
   | 'learn.concept'
   /** v10.107.0 — not about money at all. Declined in one line, with no phrase call. */
   | 'off_topic'
+  /** v10.141.0 (owner, 21 Nov 2026) — changes Pip proposes and the person confirms in the chat
+   *  (ProposedAction): an account's real balance, an account's name / default / archive, a new debt. */
+  | 'act.reconcile' | 'act.account' | 'capture.debt'
+  /** v10.144.0 — correcting or deleting an entry already recorded (lib/pipEntry), confirmed on a card. */
+  | 'act.entry'
   | 'fallback';
 
 export interface IntentResult {
@@ -162,8 +169,11 @@ const BUCKET_OF: Record<AssistantIntentId, AssistantBucket | 'none'> = {
   'unsupported': 'none',
   'interpret.review': 'interpret', 'interpret.subscriptions': 'interpret',
   'forecast.emergency_fund': 'forecast', 'forecast.surplus': 'forecast', 'forecast.save_for': 'forecast',
+  'forecast.goal': 'forecast',
   'learn.concept': 'none',
   'off_topic': 'none',
+  'act.reconcile': 'capture', 'act.account': 'capture', 'capture.debt': 'capture',
+  'act.entry': 'capture',
   fallback: 'none',
 };
 
@@ -181,6 +191,14 @@ const RULES: IntentRule[] = [
   { id: 'forecast.affordability', test: e => /\b(can i afford|afford|can i buy|should i buy|enough for)\b/.test(e.text) },
   { id: 'forecast.runway',        test: e => /\b(if i (quit|lose|stop)|how (long|many months)|runway|last me|stretch|without (income|a job))\b/.test(e.text) },
   { id: 'forecast.prescriptive',  test: e => /\b(where (can|do) i cut|how (can|do) i save|need .* by|free up|trim|cut back|find \d)\b/.test(e.text) },
+
+  // ── v10.141.0 — changes to confirm in the chat. Tested before Interpret, whose "my balance" and
+  // "owe" would otherwise read a statement of a balance or a new debt as a question.
+  { id: 'act.reconcile', test: e => e.amount != null && /\b(balance|reconcile|statement|counted|outstanding)\b/.test(e.text)
+    && !/\b(what|how much|show|why)\b/.test(e.text) },
+  { id: 'act.account', test: e => /\b(rename|make\b.*\bdefault|set\b.*\bdefault|default account|archive|unarchive|restore)\b/.test(e.text)
+    && /\b(account|card|wallet|cash|bank)\b/.test(e.text) },
+  { id: 'capture.debt', test: e => e.amount != null && /\b(i owe|owes me|borrowed|lent|loaned|loan from|took a loan)\b/.test(e.text) },
 
   // ── Interpret (questions about current/past state) ──────────────────────────
   { id: 'interpret.budgets',    test: e => /\b(budgets?\b.*\b(risk|over|left|track|exceed)|which budgets|over budget|budget status)\b/.test(e.text) },

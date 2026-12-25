@@ -9,6 +9,10 @@ import { ErrorBoundary } from './components/ui/ErrorBoundary';
 import { registerPwa, forceReloadForUpdate } from './lib/pwa';
 import { shouldReloadForChunk, sessionStore } from './lib/chunkRecovery';
 import { initNativeShell, isNative } from './lib/native'; // ANDROID-OVERLAY
+import NativeBackHandler from './components/layout/NativeBackHandler'; // ANDROID-OVERLAY
+import { startErrorReporting } from './lib/errorReport';
+import { feedbackWidgetAllowed, isNativeApp } from './lib/feedbackWidget';
+import { rememberFirstTouch } from './lib/analytics';
 import './index.css';
 import './android-overlay.css'; // ANDROID-OVERLAY — scoped under html.is-native, so inert on the web
 
@@ -16,6 +20,13 @@ import './android-overlay.css'; // ANDROID-OVERLAY — scoped under html.is-nati
 // html.is-native class for safe-area CSS and registers the deep-link / notification
 // listeners. No-op on the web.
 initNativeShell();
+
+// Dec 2026 (CAC tracking) — keep the first utm tags / outside referrer this device arrived with, until sign-up.
+rememberFirstTouch(window.location.search, document.referrer, window.location.hostname);
+
+// v10.132.0 (Q4, D9): unexpected faults and uncaught errors reach Sentry, scrubbed, from vyact.app and the
+// Android app only (lib/errorReport.ts). First, so a crash while the app starts is reported too.
+startErrorReporting();
 
 // W6 (audit FE-UIS-12) — a tab on an older build that cannot load a chunk reloads ONCE to get the
 // new one (Vite fires this before the import rejects). A second failure within a minute is shown.
@@ -53,7 +64,11 @@ function onFirstInteraction(run: () => void) {
   const fire = () => { events.forEach(e => window.removeEventListener(e, fire, true)); run(); };
   events.forEach(e => window.addEventListener(e, fire, { capture: true, once: true, passive: true }));
 }
-if (onLanding) onFirstInteraction(startUserback); else startUserback();
+// v10.132.0 (Q4; audit XC-PRV-03): never on localhost or the demo, where nobody's feedback is wanted and a
+// screenshot would show test or demo figures to Userback; on in the Android app (lib/feedbackWidget.ts).
+if (feedbackWidgetAllowed(window.location.hostname, import.meta.env.VITE_DEMO === '1', isNativeApp())) {
+  if (onLanding) onFirstInteraction(startUserback); else startUserback();
+}
 
 // ANDROID-OVERLAY — the static boot loader (index.html #vyact-boot, a sibling of #root) goes as soon
 // as React puts its first element into #root (the skeleton, usually), so the hand-off is seamless.
@@ -70,6 +85,8 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>
     <ErrorBoundary>
       <BrowserRouter>
+        {/* ANDROID-OVERLAY — hardware Back / back gesture: close the top layer, step back, leave from Home */}
+        {isNative() && <NativeBackHandler />}
         <App />
         {/* ANDROID-OVERLAY — Vercel Speed Insights loads /_vercel/speed-insights/script.js, which only
             exists on Vercel; in the app that path falls back to index.html and fails to parse. */}

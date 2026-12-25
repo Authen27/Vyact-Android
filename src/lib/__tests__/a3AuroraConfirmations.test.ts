@@ -45,9 +45,12 @@ describe('A3 · confirmations and undo', () => {
     expect(useConfirmStore.getState().current).toBeNull();
   });
 
-  it('A3-CF2-002 · inputs gate the action: a 6-digit code, the typed household name, an optional note', () => {
+  it('A3-CF2-002 · inputs gate the action: an emailed code (6–10 digits), the typed household name, an optional note', () => {
     expect(inputAccepts({ label: 'c', code: true }, '48121')).toBe(false);
     expect(inputAccepts({ label: 'c', code: true }, '481213')).toBe(true);
+    expect(inputAccepts({ label: 'c', code: true }, '48121355')).toBe(true);      // Supabase sends 8 digits (v10.157.0)
+    expect(inputAccepts({ label: 'c', code: true }, '12345678901')).toBe(false);
+    expect(inputAccepts({ label: 'c', code: true }, '4812a3')).toBe(false);
     expect(inputAccepts({ label: 'n', mustEqual: 'Mehta Family' }, 'mehta family')).toBe(false);
     expect(inputAccepts({ label: 'n', mustEqual: 'Mehta Family' }, ' Mehta Family ')).toBe(true);
     expect(inputAccepts({ label: 'note', optional: true }, '')).toBe(true);
@@ -95,12 +98,14 @@ describe('A3 · confirmations and undo', () => {
 
   it('A3-CF-SITES · each page asks through the sheet with its own copy', () => {
     const uses: [string, RegExp][] = [
-      ['components/transactions/TransactionFormModal.tsx', /deleteTransactionRequest\(/],
+      // v10.148.0 — the form's Delete and a row's swipe share lib/txnDelete.ts.
+      ['lib/txnDelete.ts', /deleteTransactionRequest\(/],
+      ['components/transactions/TransactionFormModal.tsx', /confirmAndDeleteTxn\(/],
       ['pages/Splits.tsx', /deleteSplitRequest\([^]*closeSplitRequest\(/],
       ['components/splits/SplitFormModal.tsx', /deleteSplitRequest\(/],
-      ['pages/Budgets.tsx', /deleteBudgetRequest\(/],
+      // v10.149.0 (interaction audit #1): the Budgets card and a Recurring row delete with Undo instead of asking
+      // (lib/useHeldRemovals; uxAudit149.test.ts). Their forms still ask.
       ['components/budgets/BudgetFormModal.tsx', /deleteBudgetRequest\(/],
-      ['pages/Recurring.tsx', /deleteScheduleRequest\(/],
       ['pages/Debts.tsx', /undoLoanPaymentRequest\([^]*markPaidOffRequest\([^]*deleteLoanRequest\(/],
       ['components/debts/DebtFormModal.tsx', /deleteLoanRequest\(/],
       ['pages/NetWorth.tsx', /deleteAssetRequest\(/],

@@ -19,12 +19,16 @@ const config: CapacitorConfig = {
   android: {
     // Finance app: never silently load insecure (http) sub-resources.
     allowMixedContent: false,
+    // The WebView before the page paints; its own default is near-black.
+    backgroundColor: '#0F181B',
   },
 
   plugins: {
-    // Branded launch splash (pip on the Nocturne canvas). The generated splash
-    // images come from @capacitor/assets; this controls how it's shown. The
-    // in-HTML pip loader (index.html) covers the brief handoff to React.
+    // Light status-bar icons over the dark launch screen; lib/native.ts follows the app's theme from then on.
+    SystemBars: { style: 'DARK' },
+    // Branded launch splash (the Vyact mark on the Nocturne canvas; it draws itself on Android 12+). The generated splash
+    // images come from @capacitor/assets; this controls how it's shown.
+    // LaunchMotionView.java takes over from it and opens onto the app.
     SplashScreen: {
       launchShowDuration: 900,
       launchAutoHide: true,

@@ -24,6 +24,7 @@ describe('runExclusive (W6, audit FE-UIC-13)', () => {
   it('W6-UIC13-002 · the Recurring sheet saves through the guard and disables its button while saving', () => {
     const src = readFileSync(resolve(__dirname, '../../pages/Recurring.tsx'), 'utf8');
     expect(src).toMatch(/runExclusive\(savingSlot,/);
-    expect(src).toMatch(/onClick=\{save\}[\s\S]{0,120}disabled=\{saving\}/);
+    // v10.148.0 (H2) — the shared footer disables its primary while `saving`.
+    expect(src).toMatch(/saving=\{saving\}[\s\S]{0,160}onClick: \(\) => void save\(\)/);
   });
 });

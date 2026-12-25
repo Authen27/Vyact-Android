@@ -19,7 +19,8 @@
 // Pure: no store, no browser API, no Supabase client (it is bundled into the server engine).
 import type { ExchangeRates, Transaction } from '../types';
 import { NEEDS_WANTS_MAP } from '../constants';
-import { effectiveAmount, spendByCategory, spendRows } from './calculations';
+import { effectiveAmount, loanPrincipalRows, spendByCategory, spendRows } from './calculations';
+import { monthOutlook } from './budgetProgress';
 import { getMonthKey, today } from './format';
 
 export const BASELINE_MONTHS = 3;
@@ -46,6 +47,17 @@ export interface SpendBaseline {
   averageEssential: number;
   /** Everything else (wants and unmapped categories), so essential + discretionary = monthly. */
   averageDiscretionary: number;
+  /** v10.153.0 — loan principal paid per month (saved, not spending; owner decision 19 Dec 2026). */
+  averageLoanPrincipal: number;
+  /**
+   * v10.153.0 — the runway's monthly outflow: spending + full loan payments (interest is spending already, the
+   * principal is added). In a first, incomplete month: the month-end projection (monthOutlook) + principal so far.
+   */
+  averageCommitted: number;
+  /** The same for essentials only: essential spending + full loan payments. */
+  averageEssentialCommitted: number;
+  /** Days of entries the figures rest on when only the current month exists (else 0). */
+  dataDays: number;
 }
 
 const round2 = (n: number) => Math.round(n * 100) / 100;
@@ -76,12 +88,37 @@ export function spendBaseline(transactions: Transaction[], input: {
     }
   }
   const n = keys.length;
+  let principal = 0;
+  for (const t of loanPrincipalRows(transactions)) {
+    if (keys.includes(getMonthKey(t.date))) principal += effectiveAmount(t, input.baseCurrency, input.rates);
+  }
+  const partial = months.length === 0;
+  const averageMonthly = round2(total / n);
+  const averageEssential = round2(essential / n);
+  const averagePrincipal = round2(principal / n);
+  let committed = averageMonthly + averagePrincipal;
+  let essentialCommitted = averageEssential + averagePrincipal;
+  let dataDays = 0;
+  if (partial) {
+    // A first month: project its spending to month-end (bills once, day-to-day at its rate), never the raw total.
+    const now = input.now ?? today();
+    const outlook = monthOutlook({ transactions, baseCurrency: input.baseCurrency, rates: input.rates, now });
+    const projectedExtra = Math.max(0, outlook.projected - outlook.spent);
+    committed = averageMonthly + projectedExtra + averagePrincipal;
+    essentialCommitted = averageEssential + (total > 0 ? projectedExtra * (essential / total) : 0) + averagePrincipal;
+    const first = transactions.reduce<string | null>((a, t) => (t.excluded ? a : !a || t.date < a ? t.date : a), null);
+    dataDays = first ? Math.max(1, Number(now.slice(8, 10)) - (first.slice(0, 7) === current ? Number(first.slice(8, 10)) : 1) + 1) : 0;
+  }
   return {
     months,
-    partialMonthOnly: months.length === 0,
-    averageMonthly: round2(total / n),
-    averageEssential: round2(essential / n),
+    partialMonthOnly: partial,
+    averageMonthly,
+    averageEssential,
     averageDiscretionary: round2((total - essential) / n),
+    averageLoanPrincipal: averagePrincipal,
+    averageCommitted: round2(committed),
+    averageEssentialCommitted: round2(essentialCommitted),
+    dataDays,
   };
 }
 

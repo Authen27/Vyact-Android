@@ -64,10 +64,15 @@ describe('A6 · forms and onboarding', () => {
     expect(at('<AmountField value={form.amount}')).toBeLessThan(at('<SegmentedControl label="Transaction type"'));
     expect(at('<SegmentedControl label="Transaction type"')).toBeLessThan(at('aria-label="Description"'));
     expect(at('aria-label="Description"')).toBeLessThan(at('testId="txn-category"'));
-    expect(s).toMatch(/className="btn-secondary flex-1 disabled:opacity-60">\n\s*Save &amp; add another/);
-    expect(s).toMatch(/<div className="grid grid-cols-2 gap-2">\n\s*<input type="date"[^]*?className="input h-\[44px\][^]*?aria-label="Pick a time"/);
-    expect(s).toMatch(/data-testid="txn-all-details" aria-expanded=\{showDetails\}/);
-    expect(s).toMatch(/form\.excluded \? 'not in totals' : 'counted in totals'/);
+    // v10.148.0 (H2/M5) — the shared footer: "Add & start another" beside "Add expense".
+    expect(s).toMatch(/secondary=\{initial \? undefined : \{ label: 'Add & start another'/);
+    // v10.148.0 (H6) — the date shows in the household's format (DateField), beside the time.
+    expect(s).toMatch(/<div className="grid grid-cols-2 gap-2">[^]*?<DateField label="Pick a date"[^]*?aria-label="Pick a time"/);
+    // v10.149.0 (owner critique #4) — no "More details" toggle: Who (only with more than one member) and the totals
+    // switch show in place.
+    expect(s).not.toMatch(/txn-all-details|More details<\/span>/);
+    expect(s).toMatch(/\{members\.length > 1 && \(/);
+    expect(s).toMatch(/Leave out of household totals/);
   });
 
   it('A6-FS1-FS2-001 · splits: Equally by default with shares as text; description, category, date as Add transaction', () => {
@@ -84,7 +89,8 @@ describe('A6 · forms and onboarding', () => {
     const s = read('components/debts/DebtFormModal.tsx');
     const titles = [...s.matchAll(/<FormSection title="([^"]+)"/g)].map(m => m[1]);
     expect(titles).toEqual(['The loan', 'Repayment', 'Paying it']);
-    expect(s).toMatch(/The standard EMI for these terms is \{money\(suggested\)\}\.\{' '\}/);
+    // v10.148.0 (M3) — calculated from the terms; Use puts it back after a typed figure.
+    expect(s).toMatch(/Calculated from these terms: \{money\(suggested\)\}\.\{' '\}/);
     expect(s).toMatch(/>Use \{money\(suggested\)\}<\/button>/);
     expect(s).not.toMatch(/standard: \$\{money/);
   });
@@ -113,7 +119,8 @@ describe('A6 · forms and onboarding', () => {
     const s = read('components/accounts/ReconcileSheet.tsx');
     expect(s).toMatch(/data-testid="reconcile-compare"/);
     expect(s).toMatch(/>In Vyact<\/div>/);
-    expect(s).toMatch(/\{isCash \? 'Cash counted' : 'On your statement'\}/);
+    // v10.133.0 (Q5, FE-MNY-13): a card in credit is reconciled against the credit its statement shows.
+    expect(s).toMatch(/\{isCash \? 'Cash counted' : isCard && inCredit \? 'Credit on your statement' : 'On your statement'\}/);
     expect(s).toMatch(/✓ Balances match/);
     expect(s).toMatch(/const cta = !hasDrift \? 'Mark reconciled'/);
     // The money path is untouched (W7a): the stated figure is normalised, the toast reports what posted.
@@ -162,10 +169,11 @@ describe('A6 · forms and onboarding', () => {
     expect(ob).toMatch(/const incomeAmt = groupedValue\(income\);/);
   });
 
-  it('A6-OB-ON2-001 · currency chips on phones, Pip on neu, the step buttons pinned', () => {
+  it('A6-OB-ON2-001 · the currency beside the pay amount, Pip on neu, the step buttons pinned', () => {
     const ob = read('pages/Onboarding.tsx');
-    expect(ob).toMatch(/const COMMON_CURRENCIES = \['INR', 'USD', 'GBP', 'EUR'\];/);
-    expect(ob).toMatch(/<Chip onClick=\{\(\) => setMoreCurrencies\(true\)\}>More…<\/Chip>/);
+    // v10.148.0 (onboarding audit P1 #1) — the welcome's currency chips moved to a select beside the pay amount.
+    expect(ob).not.toMatch(/COMMON_CURRENCIES/);
+    expect(ob).toMatch(/<select aria-label="Currency" data-testid="ob-currency"/);
     expect(ob).not.toMatch(/glass-panel/);
     expect(ob).toMatch(/data-testid="pip-bubble"\n\s*style=\{\{ background: 'var\(--canvas\)', boxShadow: 'var\(--neu-sm\)' \}\}/);
     expect(ob).toMatch(/className="sticky bottom-0 z-\[1\][^"]*" data-testid="onboarding-footnav"/);

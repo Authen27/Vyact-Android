@@ -11,17 +11,20 @@ import robots from '../../../api/robots.js';
 import { isCloudBuild } from '../../../scripts/cloudMode.mjs';
 import { findProdRef } from '../../../scripts/assert-preview-isolated.mjs';
 import { entryScript, ENTRY_BUDGET_KB } from '../../../scripts/assert-bundle-budget.mjs';
+import { ADMIN_IGNORE_COMMAND, ADMIN_IGNORE_SCRIPT } from './helpers/deploySkip';
 
 const repo = resolve(__dirname, '../../../..');
 const read = (p: string) => readFileSync(resolve(repo, p), 'utf8').replace(/\r\n/g, '\n');
 const res = () => ({ status: vi.fn().mockReturnThis(), send: vi.fn(), setHeader: vi.fn(), redirect: vi.fn() });
 
-describe('W8d · site, platform and docs', () => {
+// v10.130.0: these cases read every source file or every migration from disk. Cold, on a loaded Windows machine,
+// that passed the 5-second default; the time is disk, not the code under test.
+describe('W8d · site, platform and docs', { timeout: 20_000 }, () => {
   it('W8d-PUB06-001 · made-up deep paths reach the middleware and get a real 404 (FE-PUB-06)', () => {
     const re = new RegExp(`^${mw.config.matcher[0]}$`);
     // Real routes and static files are still skipped (vercel.json serves them).
     for (const p of ['/learn', '/learn/', '/learn/ev-001-x', '/learn/topic/saving', '/for/couples', '/sitemap.xml', '/robots.txt',
-      '/assets/index-1.js', '/site.css', '/help/pulse.webp', '/whatsapp/01-bill-reminder.jpg', '/.well-known/assetlinks.json']) {
+      '/assets/index-1.js', '/site.css', '/help/current/expense.png', '/whatsapp/01-bill-reminder.jpg', '/.well-known/assetlinks.json']) {
       expect(re.test(p), p).toBe(false);
     }
     // These used to fall through to the app shell (200); now they reach routeFor.
@@ -59,9 +62,18 @@ describe('W8d · site, platform and docs', () => {
 
   it('W8d-PUB07-002 · the deploy skip exits only 0 or 1, so an unknown last-deployed commit builds (FE-PUB-07 fix)', () => {
     const cmd = JSON.parse(read('react/vercel.json')).ignoreCommand as string;
-    expect(JSON.parse(read('admin/vercel.json')).ignoreCommand).toBe(cmd);
-    const run = (sha: string) => spawnSync('sh', ['-c', cmd], { cwd: repo, env: { ...process.env, VERCEL_GIT_PREVIOUS_SHA: sha }, encoding: 'utf8' }).status;
+    // Admin v1.5.0 (ADM-09): the admin skip is a script (the preview rule, then the same skip), run from admin/.
+    expect(JSON.parse(read('admin/vercel.json')).ignoreCommand).toBe(ADMIN_IGNORE_COMMAND);
+    expect(read(ADMIN_IGNORE_SCRIPT).replace(/\r\n/g, '\n').trimEnd().split('\n').pop()).toBe(cmd);
+    const run = (sha: string, extra: Record<string, string> = {}, c = cmd, cwd = repo) =>
+      spawnSync('sh', ['-c', c], { cwd, env: { ...process.env, VERCEL_ENV: '', VERCEL_GIT_COMMIT_REF: '', VERCEL_GIT_PREVIOUS_SHA: sha, ...extra }, encoding: 'utf8' }).status;
     if (spawnSync('sh', ['-c', 'exit 0']).status !== 0) return;   // no POSIX shell on this machine
+    // An admin preview of a feature branch is skipped; staging and production fall through to the shared skip.
+    const admin = (sha: string, extra: Record<string, string>) => run(sha, extra, ADMIN_IGNORE_COMMAND, resolve(repo, 'admin'));
+    expect(admin('', { VERCEL_ENV: 'preview', VERCEL_GIT_COMMIT_REF: 'fix/x' })).toBe(0);
+    expect(admin('', { VERCEL_ENV: 'preview', VERCEL_GIT_COMMIT_REF: 'staging' })).toBe(1);
+    expect(admin('', { VERCEL_ENV: 'production', VERCEL_GIT_COMMIT_REF: 'main' })).toBe(1);
+    expect(admin('378c16ac8456ed043b5954a125809fef4ecd3db3', { VERCEL_ENV: 'production', VERCEL_GIT_COMMIT_REF: 'main' })).toBe(1);
     expect(run('')).toBe(1);
     expect(run('378c16ac8456ed043b5954a125809fef4ecd3db3')).toBe(1);   // not in the clone: was git's 128 → a Vercel Error
     const head = spawnSync('git', ['rev-parse', 'HEAD'], { cwd: repo, encoding: 'utf8' }).stdout.trim();
@@ -98,7 +110,7 @@ describe('W8d · site, platform and docs', () => {
     expect(findProdRef(dist)).toEqual([]);
     writeFileSync(join(dist, 'assets', 'b.js'), 'const u="https://dmxqkvploojokffuhxnz.supabase.co"');
     expect(findProdRef(dist)).toEqual([join('assets', 'b.js')]);
-    expect(JSON.parse(read('react/package.json')).scripts.postbuild).toMatch(/node scripts\/assert-preview-isolated\.mjs/);
+    expect(read('react/scripts/build.mjs')).toMatch(/\['node', \['scripts\/assert-preview-isolated\.mjs'\]\]/);   // v10.137.0: a build step
   });
 
   it('W8d-GATE05-001 · runtime advisories of high and above fail CI; moderate ones are triaged (GATE-05)', () => {
@@ -106,17 +118,17 @@ describe('W8d · site, platform and docs', () => {
     const triage = read('docs/SECURITY_AUDIT_TRIAGE.md');
     expect(triage).toMatch(/GHSA-wrjc-x8rr-h8h6/);
     expect(triage).toMatch(/safeNext/);
-    expect(read('react/package-lock.json')).toMatch(/"node_modules\/react-router-dom": \{\s*"version": "6\.30\.6"/);
+    expect(read('react/package-lock.json')).toMatch(/"node_modules\/react-router-dom": \{\s*"version": "7\.18\.7"/);
   });
 
   it('W8d-GATE06-001 · eager vendors are split from the entry, which stays under its budget (GATE-06)', () => {
     const vc = read('react/vite.config.ts');
-    for (const g of ["name: 'supabase'", "name: 'motion'", "name: 'vendor-core'"]) expect(vc, g).toContain(g);
+    for (const g of ["name: 'supabase'", "name: 'motion'", "name: 'react'", "name: 'vendor-core'"]) expect(vc, g).toContain(g);
     expect(vc).not.toMatch(/test: \/node_modules\/\s*\}/);           // no catch-all vendor group (it would make lazy chunks eager)
     expect(entryScript('<script type="module" crossorigin src="/assets/index-Abc.js"></script>')).toBe('/assets/index-Abc.js');
     expect(entryScript('<html></html>')).toBeNull();
     expect(ENTRY_BUDGET_KB).toBe(350);
-    expect(JSON.parse(read('react/package.json')).scripts.postbuild).toMatch(/node scripts\/assert-bundle-budget\.mjs$/);
+    expect(read('react/scripts/build.mjs')).toMatch(/\['node', \['scripts\/assert-bundle-budget\.mjs'\]\],\n {2}\];/);   // v10.137.0: the last build step
   });
 
   it('W8d-OPS09-001 · the runbooks describe the live pipeline (OPS-09, DB-OPS-14, DB-OPS-12)', () => {

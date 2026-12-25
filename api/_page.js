@@ -10,6 +10,8 @@
 // Analytics load async and ONLY on vyact.app (#3/#4).
 // Underscore file: Vercel does not expose it as an endpoint.
 
+import { vyactMark } from './_mark.js';
+
 export const BASE = 'https://vyact.app';
 export const OG_IMAGE = `${BASE}/og-vyact.png`;
 export { GA_ID } from './_consent.js';
@@ -83,6 +85,12 @@ export { analyticsSnippet };
 // scripts/landingHtml.mjs). Without one, the stylesheet's :root default (Nocturne) applies.
 const THEME_BOOT = `<script>(function(){try{var t=localStorage.getItem('vt_theme')||localStorage.getItem('ff_theme');if(!t)return;t=t.replace(/"/g,'');var r=document.documentElement;if(t==='system'){var d=matchMedia('(prefers-color-scheme: dark)').matches;r.classList.toggle('dark',d);r.dataset.theme=d?'dark':'warm';}else{r.classList.toggle('dark',t==='dark');r.dataset.theme=t;}}catch(e){}})();</script>`;
 
+// Dec 2026 (CAC tracking, v10.156.8) — the same first touch the app keeps (src/lib/analytics.ts rememberFirstTouch):
+// the first utm tags or outside referrer this device arrived with, until sign-up. These pages are served by the
+// server, so the app's own code doesn't run here; without this, an ad landing on /for/* or /learn lost its tags.
+// Key and rules must match rememberFirstTouch: first touch wins, own-site referrers ignored, 80 characters each.
+export const FIRST_TOUCH = `<script>(function(){try{var K='vy_first_touch';if(localStorage.getItem(K))return;var q=new URLSearchParams(location.search),t={},n=0;['utm_source','utm_medium','utm_campaign'].forEach(function(k){var v=q.get(k);if(v){t[k]=v.slice(0,80);n++;}});var h='';try{h=document.referrer?new URL(document.referrer).hostname:'';}catch(e){}var o=location.hostname,b=o.replace(/^www\\./,'');if(h&&h!==o&&h.slice(-(b.length+1))!=='.'+b&&h!==b){t.referrer=h.slice(0,80);n++;}if(n)localStorage.setItem(K,JSON.stringify(t));}catch(e){}})();</script>`;
+
 const FONTS = 'https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700&family=Inter:wght@400;500;600&family=Inter+Tight:wght@400;500;600&family=JetBrains+Mono:wght@400;500;600&display=swap';
 
 // Learn-only styles. Everything else is the app's own classes from /site.css.
@@ -92,7 +100,7 @@ body{margin:0;background:var(--canvas);color:hsl(var(--ink));font-family:Inter,s
 .lx-body h1{font-family:var(--ff-serif);font-weight:600;letter-spacing:.01em;font-size:clamp(2rem,4.2vw,3rem);line-height:1.1;margin:.6rem 0 .9rem;color:hsl(var(--ink))}
 .lx-body h2{font-family:var(--ff-serif);font-weight:600;font-size:clamp(1.35rem,2.4vw,1.75rem);line-height:1.2;margin:2.6rem 0 1rem;color:hsl(var(--ink))}
 .lx-body h2 a{color:inherit;text-decoration:none}
-.kicker{font:500 .62rem/1.4 "JetBrains Mono",ui-monospace,monospace;letter-spacing:.14em;text-transform:uppercase;color:hsl(var(--coral))}
+.kicker{font:500 .75rem/1.4 Inter,system-ui,sans-serif;color:hsl(var(--coral))}
 .kicker a{color:inherit;text-decoration:none}
 .lede{font-size:1.08rem;line-height:1.75;color:hsl(var(--ink-mid));max-width:46rem;margin:0 0 1.4rem}
 .meta{color:hsl(var(--ink-dim));font-size:.85rem;margin:-.3rem 0 1.4rem}
@@ -101,11 +109,11 @@ body{margin:0;background:var(--canvas);color:hsl(var(--ink));font-family:Inter,s
 .card p{margin:0 0 1rem}.card p:last-child{margin-bottom:0}.card strong{color:hsl(var(--ink))}
 .card h2{margin:1.6rem 0 .6rem;font-size:1.25rem}
 .tags{margin:1.2rem 0 0;display:flex;flex-wrap:wrap;gap:6px}
-.tag{font:.72rem "JetBrains Mono",ui-monospace,monospace;color:hsl(var(--ink-dim));border:1px solid hsl(var(--line));border-radius:999px;padding:3px 10px}
+.tag{font:.75rem Inter,system-ui,sans-serif;color:hsl(var(--ink-dim));border:1px solid hsl(var(--line));border-radius:999px;padding:3px 10px}
 .grid{display:grid;gap:12px;margin:0 0 8px}
 @media(min-width:640px){.grid.two{grid-template-columns:1fr 1fr}}
-@media(min-width:1024px){.grid.two{grid-template-columns:1fr 1fr 1fr}}
-.item{display:block;background:hsl(var(--bg3));border:1px solid hsl(var(--line));border-radius:14px;padding:16px 18px;text-decoration:none;transition:border-color .15s}
+@media(min-width:1024px){.grid.two{grid-template-columns:1fr 1fr 1fr}.grid.faq{grid-template-columns:1fr 1fr;align-items:start}}
+.item{display:block;background:var(--canvas);box-shadow:var(--neu-sm);border:1px solid transparent;border-radius:12px;padding:16px 18px;text-decoration:none;transition:border-color .15s}
 .lx-body .item{color:hsl(var(--ink))}
 .item:hover{border-color:hsl(var(--coral))}.item .t{font-weight:600;font-size:.98rem;line-height:1.35}.item .d{color:hsl(var(--ink-mid));font-size:.88rem;line-height:1.55;margin-top:4px}
 .pill{display:inline-block;margin:0 8px 10px 0;padding:7px 14px;border-radius:999px;background:hsl(var(--bg3));border:1px solid hsl(var(--line));text-decoration:none;font-weight:500;font-size:.9rem}
@@ -129,25 +137,30 @@ body{margin:0;background:var(--canvas);color:hsl(var(--ink));font-family:Inter,s
 .sticky a{background:var(--accent);color:var(--accent-ink);text-decoration:none;font-weight:600;padding:9px 14px;border-radius:999px;white-space:nowrap}.lx-nav-secondary{display:none}.lx{padding-bottom:88px}}
 `;
 
-// The app's pip (components/layout/Brand.tsx), as static SVG. `id` keeps gradients unique.
-const pip = (size, id) => `<svg viewBox="0 0 36 36" width="${size}" height="${size}" aria-hidden="true"><defs><radialGradient id="${id}" cx="50%" cy="40%" r="60%"><stop offset="0%" stop-color="#F4B6A8"/><stop offset="100%" stop-color="#E26D5C"/></radialGradient></defs><path d="M18 3 C 27 3, 33 9, 33 18 C 33 27, 27 33, 18 33 C 9 33, 3 27, 3 18 C 3 9, 9 3, 18 3 Z" fill="url(#${id})" stroke="#2A2522" stroke-width="1.2"/><ellipse cx="13" cy="16" rx="1.4" ry="1.8" fill="#2A2522"/><ellipse cx="23" cy="16" rx="1.4" ry="1.8" fill="#2A2522"/><circle cx="9.5" cy="20" r="1.6" fill="#F4B6A8" opacity="0.8"/><circle cx="26.5" cy="20" r="1.6" fill="#F4B6A8" opacity="0.8"/><path d="M14 22 Q 18 25, 22 22" stroke="#2A2522" stroke-width="1.2" fill="none" stroke-linecap="round"/><path d="M18 3 Q 16 -1, 14 1 Q 17 3, 18 3 Z" fill="#85A88A" stroke="#2A2522" stroke-width="0.8"/></svg>`;
-
-// Header and footer: the landing page's (LandingView.tsx), class for class.
+// v10.148.0 (owner, 10 Dec — layout audit items 1–5) — the landing page's header and footer (LandingView.tsx), with
+// the same 1320px frame: the logo, nav and edges sit in the same place on /, Learn, /for, /about and /private. One CTA
+// label ("Start free"), labels at 11px or more in sentence case, one tagline. publicPages tests keep the two in step.
+const FRAME = 'max-w-[1320px] mx-auto px-4 lg:px-7';
+const link = (href, text) => `<a href="${href}" class="hover:text-ink" style="color:inherit;text-decoration:none">${text}</a>`;
 const header = ctaHref => `<header class="border-b border-line">
-<div class="max-w-5xl mx-auto px-5 py-4 flex items-center justify-between">
-<a href="${BASE}/" class="flex items-center gap-2" aria-label="Vyact home" style="text-decoration:none">${pip(30, 'pip-h')}<div><div class="display-italic text-lg text-ink leading-none">Vyact</div><div class="font-mono text-[0.55rem] tracking-[0.14em] uppercase text-coral">Family budget app</div></div></a>
-<nav class="flex items-center gap-4" aria-label="Main"><a href="${BASE}/learn" class="text-[0.85rem] font-medium text-ink-mid hover:text-ink" style="text-decoration:none">Learn</a><a href="/auth/sign-in" class="lx-nav-secondary text-[0.85rem] font-medium text-ink-mid hover:text-ink" style="text-decoration:none">Sign in</a><a href="${esc(ctaHref)}" data-cta="nav" class="btn-primary px-5 py-2.5 text-[0.9rem] font-semibold rounded-full" style="text-decoration:none">Open app</a></nav>
+<div class="${FRAME} py-3.5 flex items-center justify-between">
+<a href="${BASE}/" class="flex items-center gap-2" aria-label="Vyact home" style="text-decoration:none">${vyactMark(30)}<div><div class="display-italic text-title text-ink leading-none">Vyact</div><div class="text-caption font-medium text-coral">Family budget app</div></div></a>
+<nav class="flex items-center gap-3 sm:gap-5" aria-label="Main"><a href="${BASE}/learn" class="text-body font-medium text-ink-mid hover:text-ink" style="text-decoration:none">Learn</a><a href="/auth/sign-in" class="lx-nav-secondary text-body font-medium text-ink-mid hover:text-ink" style="text-decoration:none">Sign in</a><a href="${esc(ctaHref)}" data-cta="nav" class="btn-primary px-5 py-2.5 text-body font-semibold rounded-full" style="text-decoration:none">Start free</a></nav>
 </div>
 </header>`;
 
 const footer = `<footer class="border-t border-line">
-<div class="max-w-5xl mx-auto px-5 py-8 flex flex-wrap justify-between gap-6">
-<div><div class="flex items-center gap-2 mb-1.5">${pip(22, 'pip-f')}<div><div class="display-italic text-base text-ink leading-none">Vyact</div><div class="font-mono text-[0.5rem] tracking-[0.14em] uppercase text-coral">Family budget app</div></div></div>
-<p class="text-[0.8rem] text-ink-dim">Your household’s money, understood together.</p>
-<p class="text-[0.75rem] text-ink-dim mt-2">Lessons are educational, not individual financial advice.</p></div>
-<div class="text-right"><a href="${esc(signUpUrl('learn_footer', '/dashboard'))}" data-cta="footer" class="text-[0.85rem] font-medium text-coral hover:underline" style="text-decoration:none">Open Vyact →</a>
-<p class="text-[0.8rem] text-ink-dim mt-1">Budgets, bills, splits and net worth — shared with the people you share money with.</p>
-<div class="flex flex-wrap gap-x-4 gap-y-2 justify-end mt-3 text-[0.75rem] text-ink-dim"><a href="${BASE}/" class="hover:text-ink" style="color:inherit;text-decoration:none">Home</a><a href="${BASE}/about" class="hover:text-ink" style="color:inherit;text-decoration:none">About</a><a href="${BASE}/learn" class="hover:text-ink" style="color:inherit;text-decoration:none">Learn</a><a href="${BASE}/for/couples" class="hover:text-ink" style="color:inherit;text-decoration:none">For couples</a><a href="${BASE}/for/splitwise-users" class="hover:text-ink" style="color:inherit;text-decoration:none">From Splitwise</a><a href="${BASE}/for/money-owed" class="hover:text-ink" style="color:inherit;text-decoration:none">Money owed</a><a href="${BASE}/private" class="hover:text-ink" style="color:inherit;text-decoration:none">Privacy by design</a><a href="${BASE}/for/families" class="hover:text-ink" style="color:inherit;text-decoration:none">For families</a><a href="/privacy" class="hover:text-ink" style="color:inherit;text-decoration:none">Privacy</a><a href="/terms" class="hover:text-ink" style="color:inherit;text-decoration:none">Terms</a></div></div>
+<div class="${FRAME} py-8 flex flex-wrap justify-between gap-6">
+<div><div class="flex items-center gap-2 mb-1.5">${vyactMark(22)}<div><div class="display-italic text-lead text-ink leading-none">Vyact</div><div class="text-caption font-medium text-coral">Family budget app</div></div></div>
+<p class="text-small text-ink-dim">Run your home’s money together.</p>
+<p class="text-meta text-ink-dim mt-2">Lessons are educational, not individual financial advice.</p></div>
+<div class="text-right"><a href="${esc(signUpUrl('learn_footer', '/dashboard'))}" data-cta="footer" class="text-body font-medium text-coral hover:underline" style="text-decoration:none">Start free →</a>
+<p class="text-small text-ink-dim mt-1">Budgets, bills, splits and net worth — shared with the people you share money with.</p>
+<div class="flex flex-wrap gap-x-4 gap-y-2 justify-end mt-3 text-meta text-ink-dim">${[
+  link(`${BASE}/`, 'Home'), link(`${BASE}/about`, 'About'), link(`${BASE}/learn`, 'Learn'), link(`${BASE}/for/couples`, 'For couples'),
+  link(`${BASE}/for/families`, 'For families'), link(`${BASE}/for/splitwise-users`, 'From Splitwise'), link(`${BASE}/for/money-owed`, 'Money owed'),
+  link(`${BASE}/private`, 'Private by design'), link('/privacy', 'Privacy'), link('/terms', 'Terms'), link('/cookies', 'Cookies'),
+].join('')}</div></div>
 </div>
 </footer>`;
 
@@ -161,11 +174,14 @@ export function page({ title, description, canonical, jsonld, body, ogType = 'we
   return `<!DOCTYPE html><html lang="en"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 ${THEME_BOOT}
+${FIRST_TOUCH}
 <title>${esc(title)}</title>
 <meta name="description" content="${esc(description)}">
 ${robots ? `<meta name="robots" content="${esc(robots)}">` : ''}
 <link rel="canonical" href="${esc(canonical)}">
-<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="icon" href="/favicon.ico" sizes="48x48">
+<link rel="icon" href="/favicon.svg?v=2" type="image/svg+xml">
+<link rel="icon" href="/favicon-96.png" type="image/png" sizes="96x96">
 <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
 <meta name="theme-color" content="#0F181B">
 <meta property="og:type" content="${ogType}">
@@ -188,7 +204,7 @@ ${analyticsSnippet()}
 <body>
 <div class="min-h-[100dvh] lx">
 ${header(sticky ? sticky.href : signUpUrl('nav'))}
-<div class="lx-body max-w-5xl mx-auto px-5 pt-10 pb-16">
+<div class="lx-body max-w-[1320px] mx-auto px-4 lg:px-7 pt-10 pb-16">
 ${body}
 </div>
 ${footer}

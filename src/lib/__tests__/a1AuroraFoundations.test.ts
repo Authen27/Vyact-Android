@@ -19,7 +19,9 @@ function tsxFiles(dir = src): string[] {
 /** The [data-theme="warm"] token block (Mist). */
 const mistBlock = () => read('index.css').split('[data-theme="warm"] {')[1].split('\n}')[0];
 
-describe('A1 · Aurora 4.0 foundations', () => {
+// v10.130.0: these cases read every source file or every migration from disk. Cold, on a loaded Windows machine,
+// that passed the 5-second default; the time is disk, not the code under test.
+describe('A1 · Aurora 4.0 foundations', { timeout: 20_000 }, () => {
   it('A1-X2-001 · three surface tiers; the bg3 + border + 8px tile is retired from the app', () => {
     const css = read('index.css');
     expect(css).toMatch(/\.card-raised \{[^}]*box-shadow: var\(--neu\);[^}]*border-radius: 18px;/);
@@ -48,10 +50,10 @@ describe('A1 · Aurora 4.0 foundations', () => {
   });
 
   it('A1-X10-001 · no Pulse Score, Goals stat or custom plans in the copy', () => {
-    expect(read('components/transactions/TransactionFormModal.tsx')).toMatch(/Exclude from household totals and charts/);
+    expect(read('components/transactions/TransactionFormModal.tsx')).toMatch(/Leave out of household totals/);   // v10.149.0 wording
     expect(read('components/transactions/TransactionFormModal.tsx')).not.toMatch(/Pulse Score/);
     expect(read('pages/Settings.tsx')).not.toMatch(/label: 'Goals'/);
-    expect(read('pages/Budgets.tsx')).toMatch(/Month and annual plans/);
+    expect(read('pages/Budgets.tsx')).toMatch(/Monthly and yearly budgets, split by category/);   // v10.147.0: plain words
   });
 
   it('A1-X5-001 · one SegRail: the view switches are the shared component, active = accent tint + inset', () => {
@@ -66,17 +68,18 @@ describe('A1 · Aurora 4.0 foundations', () => {
     }
   });
 
-  it('A1-NAV-001 · sub-nav is an underline tab row: 13.5px phones, 14px desktop, no mono cap', () => {
+  it('A1-NAV-001 · sub-nav is an underline tab row on the body step (14), no mono cap', () => {
     const s = read('components/layout/SubNav.tsx');
-    expect(s).toMatch(/text-\[13\.5px\]/);
-    expect(s).toMatch(/text-\[14px\]/);
+    // v10.148.0 (type scale) — 13.5px phones / 14px desktop became the one body step.
+    expect(s).not.toMatch(/text-\[/);
+    expect(s).toMatch(/text-body/);
     expect(s).toMatch(/boxShadow: 'inset 0 -2px 0 var\(--accent\)'/);
     expect(s).not.toMatch(/font-mono|{label} ▸/);
   });
 
   it('A1-MIST1-001 · Mist has darker text-only status shades; Nocturne text equals its fills', () => {
     const mist = mistBlock();
-    expect(mist).toMatch(/--accent-text: #B5483A; --good-text: #1E7D5E; --warn-text: #8A6418; --info-text: #1E6F80; --crit-text: #B83E3E;/);
+    expect(mist).toMatch(/--accent-text: #9E3D32; --good-text: #1A6F53; --warn-text: #8A6418; --info-text: #1E6F80; --crit-text: #B83E3E;/);
     expect(read('index.css')).toMatch(/--accent-text: #EC8474; --good-text: #4FD9AE; --warn-text: #F2C978; --info-text: #63D6EA; --crit-text: #F58A8C;/);
     for (const c of ['sage', 'honey', 'coral', 'denim', 'terra']) {
       expect(read('index.css')).toMatch(new RegExp(`\\[data-theme="warm"\\] \\.text-${c} +\\{ color: var\\(--`));
@@ -84,6 +87,32 @@ describe('A1 · Aurora 4.0 foundations', () => {
     // Inline status TEXT colours read the text tokens, never the fill colour.
     for (const f of tsxFiles().filter(f => f !== 'pages/LandingView.tsx')) {
       expect(read(f), f).not.toMatch(/\bcolor: ?'(hsl\(var\(--(sage|honey|denim|terra)\)\)|var\(--(good|warn|info|crit)\))'/);
+    }
+  });
+
+  it('A1-MIST1-002 · Mist accent text is >= 4.5:1 on the canvas and on a selected tab\'s tint (v10.147.1)', () => {
+    const mist = mistBlock();
+    const tok = (n: string) => mist.match(new RegExp(`--${n}: +(#[0-9A-Fa-f]{6})`))![1];
+    const rgb = (h: string) => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
+    const lum = (c: number[]) => {
+      const [r, g, b] = c.map(v => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; });
+      return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    };
+    const ratio = (a: number[], b: number[]) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
+    const canvas = rgb(tok('canvas'));
+    // .seg-option[aria-selected] and the checked .ui-segment: color-mix(accent 10%, canvas).
+    const tint = rgb(tok('accent')).map((v, i) => Math.round(v * 0.1 + canvas[i] * 0.9));
+    const text = rgb(tok('accent-text'));
+    expect(read('index.css')).toMatch(/\.seg-option\[aria-selected="true"\] \{\n\s*color: var\(--accent-text\);[^}]*background: color-mix\(in srgb, var\(--accent\) 10%, var\(--canvas\)\);/);
+    expect(ratio(text, canvas)).toBeGreaterThanOrEqual(4.5);
+    expect(ratio(text, tint)).toBeGreaterThanOrEqual(4.5);
+    // Every Mist status TEXT shade reads at 4.5:1 on the canvas.
+    for (const n of ['good-text', 'warn-text', 'info-text', 'crit-text']) expect(ratio(rgb(tok(n)), canvas), n).toBeGreaterThanOrEqual(4.5);
+    // Found with a real household (v10.147.1): the top bar's selected section, positive totals, card balances and
+    // bill statuses set their TEXT colour from a fill token (2.6–2.8:1 in light mode). Text reads the *-text tokens.
+    const fillAsText = /\bcolor: [^;}\n]*(?:'var\(--(?:accent|good|warn|crit|info)\)'|'hsl\(var\(--(?:sage|honey|terra|denim)\)\)'|`hsl\(var\(--\$\{)/;
+    for (const f of tsxFiles().filter(f => !['pages/LandingView.tsx', 'components/layout/Brand.tsx', 'pages/auth/SignIn.tsx'].includes(f))) {
+      expect(read(f), f).not.toMatch(fillAsText);
     }
   });
 
@@ -98,7 +127,7 @@ describe('A1 · Aurora 4.0 foundations', () => {
     // On a form page (no tab bar, Save/Add in the bottom footer) the toast moves under the header.
     expect(s).toMatch(/\$\{onForm \? ' toast-on-form' : ''\}/);
     expect(read('index.css')).toMatch(/\.toast-on-form \{ bottom: auto; top: calc\(env\(safe-area-inset-top, 0px\) \+ 68px\); \}/);
-    expect(s).toMatch(/text-\[14px\]/);
+    expect(s).toMatch(/text-body/);
     expect(s).toMatch(/min-h-\[44px\] px-2\.5 font-bold/);
     expect(s).not.toMatch(/font-mono|uppercase|border-l-\[3px\]/);
   });

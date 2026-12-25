@@ -26,6 +26,7 @@ import { allEvergreenCards, evergreenByTag } from '../lib/evergreen';
 import SegRail from '../components/ui/SegRail';
 import PageHead from '../components/ui/PageHead';
 import OverflowMenu from '../components/ui/OverflowMenu';
+import { periodLabel } from '../lib/format';
 
 type Tab = 'for-you' | 'learn';
 
@@ -143,22 +144,22 @@ export default function Insights() {
           <div data-testid="insights-toolbar" className="flex items-center justify-between gap-3 flex-wrap min-h-[44px]">
             {review.highlights.length > 0 && !loading ? (
               <button ref={highlightsButton} type="button" onClick={() => setReelStart(0)} aria-label="Play highlights"
-                className="inline-flex items-center gap-2.5 min-h-[44px] pl-1.5 pr-4 rounded-pill border border-line text-sm font-medium text-ink hover:border-coral">
+                className="inline-flex items-center gap-2.5 min-h-[44px] pl-1.5 pr-4 rounded-full border border-line text-body font-medium text-ink hover:border-coral">
                 <span className="inline-flex items-center justify-center w-8 h-8 rounded-full" style={{ background: 'var(--accent)', color: 'var(--accent-ink)' }}>
                   <Play size={14} aria-hidden className="ml-0.5" fill="currentColor" />
                 </span>
                 Play highlights
-                <span className="text-xs font-normal text-ink-dim">{review.highlights.length}</span>
+                <span className="text-meta font-normal text-ink-dim">{review.highlights.length}</span>
               </button>
             ) : <span />}
-            <p className="text-xs text-ink-dim">As of {review.asOf} · month to date unless stated</p>
+            <p className="text-meta text-ink-dim">As of {periodLabel(review.asOf, profile.dateFormat)} · month to date unless stated</p>
           </div>
-          {loading ? <Panel><p role="status" className="px-4 py-5 text-sm text-ink-mid">Loading your review…</p></Panel> : !review.hasActivity ? (
+          {loading ? <Panel><p role="status" className="px-4 py-5 text-body text-ink-mid">Loading your review…</p></Panel> : !review.hasActivity ? (
             <Panel>
               <section className="px-4 py-5">
-                <h2 className="text-lg font-display font-medium text-ink mb-1.5">Not enough recorded activity yet</h2>
-                <p className="text-sm text-ink-mid mb-2">Record income and expenses to see changes and useful next steps for your household.</p>
-                <Link to="/transactions" className="inline-flex items-center gap-2 text-sm text-coral min-h-[44px]">Open Transactions <ArrowRight size={15} aria-hidden /></Link>
+                <h2 className="text-title font-display font-medium text-ink mb-1.5">Not enough recorded activity yet</h2>
+                <p className="text-body text-ink-mid mb-2">Record income and expenses to see changes and useful next steps for your household.</p>
+                <Link to="/transactions" className="inline-flex items-center gap-2 text-body text-coral min-h-[44px]">Open Transactions <ArrowRight size={16} aria-hidden /></Link>
               </section>
             </Panel>
           ) : null}
@@ -172,12 +173,12 @@ export default function Insights() {
             <section aria-labelledby="insights-related" className="panel overflow-hidden min-w-0">
               <div className="flex justify-between items-center px-4 py-3 border-b border-line gap-3 flex-wrap">
                 <h2 id="insights-related" className="ui-label text-ink">Learn about this</h2>
-                <button type="button" onClick={() => setTab('learn')} className="inline-flex items-center gap-1.5 text-[12.5px] text-coral min-h-[44px]">Browse lessons <ArrowRight size={13} aria-hidden /></button>
+                <button type="button" onClick={() => setTab('learn')} className="inline-flex items-center gap-1.5 text-small text-coral min-h-[44px]">Browse lessons <ArrowRight size={14} aria-hidden /></button>
               </div>
               {relatedLessons.length > 0 && (
                 <div className="grid grid-cols-1 md:grid-cols-2">
-                  {relatedLessons.map(lesson => lesson && <button key={lesson.id} type="button" onClick={() => openLearn(lesson.id)} className="flex items-center gap-2.5 text-left text-sm text-ink px-4 py-2.5 border-b border-line min-h-[44px] hover:bg-bg3">
-                    <BookOpen size={15} className="shrink-0 text-coral" aria-hidden /><span className="flex-1 min-w-0 break-words">{lesson.title}</span><ArrowRight size={14} className="shrink-0 text-ink-dim" aria-hidden />
+                  {relatedLessons.map(lesson => lesson && <button key={lesson.id} type="button" onClick={() => openLearn(lesson.id)} className="flex items-center gap-2.5 text-left text-body text-ink px-4 py-2.5 border-b border-line min-h-[44px] hover:bg-bg3">
+                    <BookOpen size={16} className="shrink-0 text-coral" aria-hidden /><span className="flex-1 min-w-0 break-words">{lesson.title}</span><ArrowRight size={14} className="shrink-0 text-ink-dim" aria-hidden />
                   </button>)}
                 </div>
               )}
@@ -202,7 +203,7 @@ function ReviewPanel({ title, items, onLearn, columns = false }: { title: string
     <section aria-label={title} className="panel overflow-hidden min-w-0">
       <div className="flex justify-between items-center px-4 py-3 border-b border-line gap-3">
         <h2 className="ui-label text-ink">{title}</h2>
-        <span className="num text-[12px] text-ink-dim">{items.length}</span>
+        <span className="num text-meta text-ink-dim">{items.length}</span>
       </div>
       <div className={columns ? 'grid grid-cols-1 lg:grid-cols-2' : ''}>
         {items.map(item => <InsightRow key={item.id} item={item} onLearn={onLearn} />)}
@@ -212,42 +213,43 @@ function ReviewPanel({ title, items, onLearn, columns = false }: { title: string
 }
 
 function InsightRow({ item, onLearn }: { item: PersonalInsight; onLearn: (id: string) => void }) {
+  const dateFormat = useStore(s => s.profile.dateFormat);
   // Aurora 4.0 INS2 — one primary link: the action, or the lesson when there is none. The lesson (when
   // the action took the slot) and the calculation basis move into ⋯; the basis opens under the row.
   const [showBasis, setShowBasis] = useState(false);
   const lessonIsPrimary = !item.action && !!item.learnId;
   const more = [
     ...(item.learnId && !lessonIsPrimary ? [{ label: 'Related lesson', icon: <BookOpen size={14} aria-hidden />, onSelect: () => onLearn(item.learnId!) }] : []),
-    ...(item.basis.length ? [{ label: showBasis ? 'Hide calculation basis' : 'Calculation basis', onSelect: () => setShowBasis(v => !v) }] : []),
+    ...(item.basis.length ? [{ label: showBasis ? 'Hide how this is worked out' : 'How this is worked out', onSelect: () => setShowBasis(v => !v) }] : []),
   ];
   return (
     <article data-insight-id={item.id} className="px-4 py-3 border-b border-line min-w-0">
       <div className="flex items-start gap-2.5 min-w-0">
-        <span aria-hidden className="text-base leading-6 shrink-0">{item.emoji}</span>
+        <span aria-hidden className="text-lead leading-6 shrink-0">{item.emoji}</span>
         <div className="min-w-0 flex-1">
-          <h3 className="text-sm font-medium text-ink leading-snug [overflow-wrap:anywhere]">{item.title}</h3>
-          <div className="flex items-center gap-x-2 gap-y-1 flex-wrap text-[12px] text-ink-dim mt-0.5">
-            <span>{item.period}</span>
+          <h3 className="text-body font-medium text-ink leading-snug [overflow-wrap:anywhere]">{item.title}</h3>
+          <div className="flex items-center gap-x-2 gap-y-1 flex-wrap text-meta text-ink-dim mt-0.5">
+            <span>{periodLabel(item.period, dateFormat)}</span>
             {item.severity && <span className={item.severity === 'critical' ? 'text-terra font-medium' : 'text-ink-dim'}>· {item.severity === 'critical' ? 'Priority' : item.severity === 'watch' ? 'Review' : 'Consider'}</span>}
             {item.estimated && <EstimatedTag confidence="estimated" title="Projection or unconfirmed inputs. Review the calculation basis." />}
           </div>
-          <p className="text-[0.82rem] text-ink-mid leading-relaxed mt-1.5">{item.body}</p>
+          <p className="text-small text-ink-mid leading-relaxed mt-1.5">{item.body}</p>
           {item.evidence.length > 0 && (
-            <ul className="mt-1.5 space-y-0.5 text-[0.78rem] text-ink-mid leading-relaxed">
+            <ul className="mt-1.5 space-y-0.5 text-small text-ink-mid leading-relaxed">
               {item.evidence.map(text => <li key={text}>{text}</li>)}
             </ul>
           )}
           <div className="flex items-center justify-between gap-3 mt-1">
             {item.action
-              ? <Link to={item.action.route} className="inline-flex items-center gap-1.5 text-[0.8rem] font-medium text-coral min-h-[44px]">{item.action.label}<ArrowRight size={14} aria-hidden /></Link>
+              ? <Link to={item.action.route} className="inline-flex items-center gap-1.5 text-small font-medium text-coral min-h-[44px]">{item.action.label}<ArrowRight size={14} aria-hidden /></Link>
               : lessonIsPrimary
-                ? <button type="button" onClick={() => onLearn(item.learnId!)} className="inline-flex items-center gap-1.5 text-[0.8rem] font-medium text-coral min-h-[44px]"><BookOpen size={14} aria-hidden /> Read the lesson</button>
+                ? <button type="button" onClick={() => onLearn(item.learnId!)} className="inline-flex items-center gap-1.5 text-small font-medium text-coral min-h-[44px]"><BookOpen size={14} aria-hidden /> Read the lesson</button>
                 : <span />}
             {more.length > 0 && <OverflowMenu ariaLabel={`More for ${item.title}`} items={more} />}
           </div>
           {showBasis && (
-            <div className="well px-3 py-2 mt-1 text-[12px] text-ink-mid" data-testid="insight-basis">
-              <div className="ui-label mb-1">Calculation basis</div>
+            <div className="well px-3 py-2 mt-1 text-meta text-ink-mid" data-testid="insight-basis">
+              <div className="ui-label mb-1">How this is worked out</div>
               <ul className="list-disc pl-4 space-y-1 leading-relaxed">{item.basis.map(basis => <li key={basis}>{basis}</li>)}</ul>
             </div>
           )}

@@ -13,7 +13,7 @@ import { isCloudEnabled, supabase } from '../../lib/supabase';
 import { reactivateIfNeeded, acceptPolicies, signOut as authSignOut } from '../../lib/auth';
 import { POLICY_VERSION } from '../../lib/policyVersion';
 import PolicyUpdateSheet from './PolicyUpdateSheet';
-import { trackSignUpOnce, setAnalyticsUser } from '../../lib/analytics';
+import { trackSignUpOnce, setAnalyticsUser, readSignupSource, clearFirstTouch } from '../../lib/analytics';
 
 const PUBLIC_ROUTES = [
   '/auth/sign-in', '/auth/sign-up', '/auth/reset', '/auth/reset-password', '/auth/verified',
@@ -68,8 +68,13 @@ export default function AuthGate({ children }: { children: ReactNode }) {
     if (!isCloudEnabled() || !session?.user) return;
     // v10.53.0 (#46) — after counting a sign-up, mark the account so a second device
     // doesn't count it again (fire-and-forget; the per-device flag still holds).
+    // Dec 2026 (CAC tracking) — the account also keeps where it came from (ref, first utm tags, referring
+    // site), so sign-ups can be counted by channel whether or not the visitor allowed analytics.
+    const source = readSignupSource();
     if (trackSignUpOnce(session.user)) {
-      void supabase?.auth.updateUser({ data: { vy_signup_tracked: true } }).catch(() => { /* fault-ok: the device's own once-only mark still stops a second event here */ });
+      void supabase?.auth.updateUser({ data: { vy_signup_tracked: true, vy_signup_source: source } })
+        .then(() => clearFirstTouch())
+        .catch(() => { /* fault-ok: the device's own once-only mark still stops a second event here */ });
     }
     (async () => {
       if (sessionStorage.getItem('pending_policy_accept')) {
@@ -98,7 +103,7 @@ export default function AuthGate({ children }: { children: ReactNode }) {
     return (
       <div className="flex items-center justify-center min-h-screen">
         <div className="text-center">
-          <div className="display-italic text-3xl text-coral mb-2">Vyact</div>
+          <div className="display-italic text-display text-coral mb-2">Vyact</div>
           <div className="mono-label">Checking your session…</div>
         </div>
       </div>

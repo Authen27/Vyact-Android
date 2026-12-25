@@ -11,6 +11,7 @@ from the build's own output, so a bundle that breaks one cannot be produced quie
 | **R3** | **Optimised resource shrinking** — `android.r8.optimizedResourceShrinking=true` in `gradle.properties`. | `patch-build-gradle.mjs` | `verify-android-r8.mjs` |
 | **R4** | **Repackage classes** — `-repackageclasses ''` (with `-allowaccessmodification`). Classes the manifest or Capacitor's bridge look up by name are `-keep`ed and so keep their package. | `native/android/app/proguard-rules.pro` | `verify-android-r8.mjs`: `-repackageclasses` is in R8's merged configuration |
 | **R5** | **Current toolchain** — Android Gradle Plugin 9.0+ with the Gradle it needs (Play: "Upgrade to AGP 9.0 to get the best performance"). Versions live in `android-toolchain.json`; change them there only. | `patch-build-gradle.mjs` (root `build.gradle`, Gradle wrapper) | `verify-android-r8.mjs`: the AGP/Gradle in the generated project are the ones in the file |
+| **R6** | **Crash reports are opt-in.** A build that carries Firebase's config (the push secret) also carries Crashlytics, pinned in `android-toolchain.json`, with `firebase_crashlytics_collection_enabled=false` in the manifest. The person turns it on in Settings → About → Crash reports; until then nothing is sent. No money data, names or typed text ever goes into a report (no custom keys, logs or user id). A build without the config has none of it. | `scripts/setup-crashlytics.mjs` (after `setup-native-push.mjs`) | `verify-android-r8.mjs` (R6 lines): plugin + SDK at the pinned versions, collection off in the manifest, the switch's native half present |
 
 Debug builds (`android-apk.yml`) are **not** minified on purpose — they stay fast for the emulator pipelines.
 
@@ -24,6 +25,9 @@ Debug builds (`android-apk.yml`) are **not** minified on purpose — they stay f
    the Capacitor plugin bridge still works. R4 and R5 change what R8 and Gradle do, so a green smoke test is
    part of the rule, not an extra.
 
+3. **On this machine** (owner, 24 Dec 2026: no Actions minutes): `scripts/local-ci.sh` applies the same patches and runs the
+   same verify step; `scripts/local-emulator.sh` runs the same R8 smoke test (`ANDROID-LOCAL-CI.md`).
+
 ## Changing a rule
 
 - A rule can't be dropped silently. To defer one (for example AGP 9 while a Capacitor plugin doesn't build
@@ -31,5 +35,5 @@ Debug builds (`android-apk.yml`) are **not** minified on purpose — they stay f
   release notes you give the owner. Remove the field when the blocker is gone.
 - Keeping a keep-rule in `proguard-rules.pro` for anything R8 must not rename or strip is **not** a rule
   change. Adding `-dontoptimize`, `-dontshrink`, `-dontobfuscate` or turning `shrinkResources` off is.
-- After any change here, the only acceptable proof is a green `android-release.yml` run (verify step **and**
-  R8 smoke test) — not a green debug build.
+- After any change here, the only acceptable proof is a release build that passes the verify step **and** the R8 smoke
+  test, here or in `android-release.yml` — not a green debug build.

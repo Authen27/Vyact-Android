@@ -4,14 +4,15 @@
 // auth state once its script loads.
 import { renderToString } from 'react-dom/server';
 import { MemoryRouter } from 'react-router-dom';
-import LandingView from '../pages/LandingView';
+import LandingView, { type LandingVariant } from '../pages/LandingView';
 
 export * as copy from '../content/landingCopy';
 
-export function renderLanding(cloudMode: boolean): string {
+/** v10.152.0 — the landing A/B test: one page per variant (landing.html = a, landing-b.html = b). */
+export function renderLanding(cloudMode: boolean, variant: LandingVariant = 'a'): string {
   return renderToString(
     <MemoryRouter initialEntries={['/']}>
-      <LandingView cloudMode={cloudMode} signedIn={false} />
+      <LandingView cloudMode={cloudMode} signedIn={false} variant={variant} />
     </MemoryRouter>,
   );
 }

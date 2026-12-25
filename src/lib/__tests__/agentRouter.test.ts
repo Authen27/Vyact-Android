@@ -1,15 +1,13 @@
 // Vyact Agent — model router: THE OFF-STATE GATE (architecture §11, rule 6).
 //
-// WHY THIS FILE EXISTS SEPARATELY FROM router.test.ts
-// The router ships its own Deno test, but vitest's include glob is
+// WHY THIS FILE EXISTS BESIDE agentRouterContract.test.ts
+// The router shipped its own Deno test, but vitest's include glob is
 // `src/**/*.test.ts` under `react/` and there is no `deno test` CI job — so that
 // proof was written, correct, and NEVER RUN by CI. The binding rule it guards
 // ("the feature's off state must be provably byte-identical to today") was
-// therefore unenforced.
-//
-// This mirrors the load-bearing assertions into the suite that actually runs on
-// every commit, importing the real module by relative path — the same technique
-// `moneyPortParity.test.ts` uses to reach the Deno money port.
+// therefore unenforced. This file mirrored its load-bearing assertions, importing
+// the real module by relative path; since v10.136.0 (Track Q8, XC-ARC-07) the Deno
+// test itself runs here too, as agentRouterContract.test.ts.
 //
 // The assertions here are deliberately NEGATIVE. "It returned not_configured" is
 // weak; "it opened no socket, read no secret, and wrote no metering row" is the
@@ -17,7 +15,7 @@
 // or leaking data while the feature is supposed to be off*.
 import { describe, it, expect, vi } from 'vitest';
 import {
-  selectModelConfig, chatCompletion, checkConfig, buildUsageRow, createConfigRowsCache,
+  selectModelConfig, chatCompletion, checkConfig, buildUsageRow, createConfigRowsCache, isFreeTierModel,
   type ModelConfigRow,
 } from '../../../../supabase/functions/_shared/agent/router';
 
@@ -61,6 +59,14 @@ describe('selectModelConfig — nothing enabled means OFF', () => {
   it('drops rows with a blank model or base_url', () => {
     expect(selectModelConfig([row({ model: '   ' })], 'assistant')).toBeNull();
     expect(selectModelConfig([row({ base_url: '' })], 'assistant')).toBeNull();
+  });
+
+  it('never selects a free-tier model, even when it is enabled and ranked first (owner, 7 Dec 2026)', () => {
+    const free = row({ id: 'free', provider: 'openrouter', model: 'nvidia/nemotron-3-super-120b-a12b:free', priority: 200 });
+    expect(selectModelConfig([free], 'assistant')).toBeNull();
+    expect(selectModelConfig([free, row({ id: 'paid', priority: 1 })], 'assistant')?.id).toBe('paid');
+    expect(isFreeTierModel('vendor/model:FREE ')).toBe(true);
+    expect(isFreeTierModel('amazon.nova-lite-v1:0')).toBe(false);
   });
 
   it('picks highest priority, breaking ties deterministically so evals reproduce', () => {

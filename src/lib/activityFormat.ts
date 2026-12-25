@@ -16,6 +16,7 @@
 import type { Transaction, Budget, Goal, Debt, Asset } from '../types';
 import { fmt } from './format';
 import { getCat } from '../constants';
+import { memberDisplayName } from './initials';
 
 export type EntityType =
   | 'transactions' | 'budgets' | 'goals' | 'debts' | 'assets'
@@ -40,7 +41,7 @@ export interface FormattedActivity {
   /** Optional one-line diff e.g. "amount: $50 → $65". Empty string when
    *  no meaningful diff was computable (e.g. INSERT/DELETE). */
   diff: string;
-  /** Display name for the actor; "System" when null, "—" when unknown. */
+  /** Display name for the actor; "Vyact (automatic)" when null (an entry written on a schedule). */
   actorName: string;
   /** Tone token consumed by ActivityRow for the left-border accent. */
   tone: 'sage' | 'terra' | 'denim' | 'honey' | 'coral' | 'plum';
@@ -73,13 +74,13 @@ const ENTITY_LABEL: Record<string, { singular: string; iconKey: FormattedActivit
 };
 
 function actorDisplayName(actorId: string | null, members: ResolveCtx['members']): string {
-  if (!actorId) return 'System';
+  // v10.131.0 (Q3b; INT-TXN-14): no actor is an entry Vyact wrote on a schedule (a bill posted, an EMI recorded).
+  // A WhatsApp entry names its sender since v10.130.0.
+  if (!actorId) return 'Vyact (automatic)';
   const m = members.find(x => x.userId === actorId);
-  if (m?.name) return m.name;
-  // Unknown actor (left the household, removed user, etc.) — show a short
-  // fingerprint of the uuid so two distinct unknown actors stay
-  // distinguishable in the feed.
-  return `Member ${actorId.slice(0, 4)}`;
+  // v10.154.1 (owner decision 19 Dec 2026): their name, else the name part of their email, else "A new member";
+  // never an id fragment ("Member 3f2a").
+  return memberDisplayName(m?.name);
 }
 
 function pickRow(changes: unknown, action: string): Record<string, unknown> | null {
@@ -144,7 +145,7 @@ function entitySummary(row: ActivityRow, ctx: ResolveCtx): string {
     case 'memberships': {
       const role = String(r?.role ?? '').trim();
       const display = String(r?.display_name ?? '').trim();
-      if (display) return role ? `${display} (${role})` : display;
+      if (display) { const who = memberDisplayName(display); return role ? `${who} (${role})` : who; }
       return role ? `member · ${role}` : `member ${eid.slice(0, 4)}`;
     }
     case 'invitations': {

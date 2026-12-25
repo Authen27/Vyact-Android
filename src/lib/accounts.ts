@@ -20,6 +20,7 @@
 import type { Asset, Debt, Account, Transaction } from '../types';
 import { PAYMENT_METHODS } from '../constants';
 import { accountValueOf } from './accountBalance';
+import { initialsOf } from './initials';
 
 // v10.17 — `investment` is distinguished so callers can wall investment
 // accounts out of non-investment pickers (expense/income/transfer/split/debt).
@@ -42,10 +43,7 @@ const CARD_COLOR = '#6E4555'; // plum
 const INVEST_COLOR = '#8A9A5B'; // olive
 
 function initials(name: string): string {
-  const parts = name.trim().split(/\s+/).filter(Boolean);
-  if (!parts.length) return '••';
-  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
-  return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
+  return initialsOf(name, '••');
 }
 
 /** Resolve any stored paymentMethod value to a displayable account, or null. */
@@ -182,4 +180,30 @@ export function buildAccountsFromStore(
   if (opts.excludeId) result = result.filter(a => a.value !== opts.excludeId);
   if (opts.filter) result = result.filter(opts.filter);
   return result;
+}
+
+// ── v10.155.0 (F1, D7) — automatic picks skip money set aside ────────────────────────────────────────────
+// When no account is named, a capture card, a split or a loan payment picks one for the person. That pick never
+// lands on money set aside: it falls to the next everyday account, and to Cash when there is none. An account the
+// person names or chooses is always honoured. The server's WhatsApp paths follow the same rule
+// (20261221120100_f1_set_aside_auto_pick.sql).
+
+/** May an automatic pick land on this account? Never an archived one, never a bank account marked set aside.
+ *  `null` / absent (never asked) counts as everyday. */
+export function isAutoPickable(a: Pick<Account, 'kind' | 'setAside' | 'isArchived'>): boolean {
+  if (a.isArchived) return false;
+  return !(a.kind === 'bank' && a.setAside === true);
+}
+
+/** The account a new entry opens on: the one named; else the household default when an automatic pick may land on
+ *  it; else the oldest such bank account; else Cash. Loans are never picked. */
+export function preferredAccount(accounts: Account[], named?: Account): Account | undefined {
+  if (named) return named;
+  const pickable = accounts.filter(a => a.kind !== 'loan' && isAutoPickable(a));
+  const byDefault = pickable.find(a => a.isDefault);
+  if (byDefault) return byDefault;
+  // Oldest first by creation time; rows without one (local-only) sort after the dated ones, in store order.
+  const banks = pickable.filter(a => a.kind === 'bank')
+    .sort((x, y) => (x.createdAt && y.createdAt ? x.createdAt.localeCompare(y.createdAt) : x.createdAt ? -1 : y.createdAt ? 1 : 0));
+  return banks[0] ?? pickable.find(a => a.kind === 'cash');
 }

@@ -122,6 +122,37 @@ export type LoanSeed =
   | { mode: 'new'; name: string; emi?: number; nextEmiDate?: string; autoRecord: true }
   | { mode: 'edit'; debtId: string; autoRecord: true };
 
+/**
+ * v10.141.0 (owner, 21 Nov 2026) — a change Pip proposes and the person approves in the chat. Nothing is
+ * written until they tap Confirm on the card (components/chat/ActionCard), which writes through the same
+ * store actions and builders the app's own forms use. A balance change or an archive asks a second time.
+ * In-app only: on WhatsApp the reply points to the app (serverEngine.renderForWhatsApp).
+ */
+export type ProposedAction =
+  | { kind: 'reconcile'; accountId: string; accountName: string; stated: number }
+  | { kind: 'account'; change: 'rename'; accountId: string; accountName: string; newName: string }
+  | { kind: 'account'; change: 'default' | 'archive' | 'restore'; accountId: string; accountName: string }
+  | { kind: 'debt'; direction: 'owed_by_me' | 'owed_to_me'; name: string; amount: number; rate?: number; emi?: number;
+      /** v10.143.0 — a DEBT_TYPES key Pip read from the words (an overdraft is a line_of_credit). */
+      debtType?: string;
+      /** v10.150.1 — the rate was worked out from the monthly interest the person said they pay. */
+      rateFromInterest?: boolean;
+      /** v10.143.0 — the next payment date, from a stated day ("interest on the 5th"). */
+      nextDue?: string }
+  /** v10.143.0 — "I paid the Jio bill": that scheduled bill's due payment, recorded paid on the card. */
+  | { kind: 'bill_paid'; scheduleId: string; name: string; amount: number; dueDate: string;
+      /** v10.144.0 — the day the person said they paid ("on Saturday, 21st Nov"); today when they named none. */
+      paidOn?: string }
+  /** v10.144.0 — an entry already recorded, corrected or deleted (lib/pipEntry). `candidates` are the entries that fit
+   *  the person's words, best first; the card asks which when there is more than one. */
+  | { kind: 'entry'; mode: 'edit' | 'delete'; candidates: string[];
+      /** What the entry should become, as stated (edit only); the card shows each as old → new and lets it be adjusted. */
+      changes?: { amount?: number; category?: string; date?: string; accountId?: string; description?: string };
+      /** "Delete the duplicate": the two candidates look like one entry recorded twice; the later one is first. */
+      duplicate?: boolean;
+      /** How many more entries fit than the card offers. */
+      more?: number };
+
 export interface RecurringSeed {
   name: string;
   type: 'expense' | 'income';
@@ -149,6 +180,8 @@ export interface ResolveResult {
   recurringSeed?: RecurringSeed;
   /** v10.109.0 — an EMI is set up on its LOAN: opens Add loan, or that loan, with auto-record on. */
   loanSeed?: LoanSeed;
+  /** v10.141.0 — a change to confirm in the chat (outcome 'proposed'). Never written here. */
+  action?: ProposedAction;
   /** True when any figure leans on onboarding estimates (provenance, §5). */
   usesEstimate?: boolean;
   /**

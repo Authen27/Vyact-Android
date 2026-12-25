@@ -148,7 +148,8 @@ test.describe('§5 BDGT-FC · Budgets', () => {
       // because the number alone was the part that used to lie.
       await expect(card).toContainText('117%');
       await expect(card.locator('span.text-terra')).toHaveText('117%');
-      await expect(card.locator('div.bg-terra').first()).toBeVisible();
+      // v10.153.0: bar colours come from one rule as a style (red over 101%).
+      await expect(card.locator('div[style*="--terra"]').first()).toBeVisible();
     });
 
     test('CON-E2E-022 · [BDGT-FC-006] raising the limit recomputes utilisation from over to under', async ({ page, budgets }) => {
@@ -170,15 +171,24 @@ test.describe('§5 BDGT-FC · Budgets', () => {
   });
 
   test.describe('threshold notification', () => {
-    test.use({ seed: defaultSeed });
+    // v10.148.1 — un-skipped. The threshold rule runs whenever notifications are worked out (on load and when
+    // data changes), so a household already past a line's limit gets the card without visiting Budgets first.
+    // $350 spent against a $300 allocation: an overspend, the one budget case that "Needs you" (v10.148.1).
+    test.use({ seed: seedWith({
+      budgets: [FOOD_BUDGET], budgetAllocations: [FOOD_ALLOC],
+      transactions: [{ ...FOOD_TXN, amount: 350 }], members: [SEED_MEMBER],
+    }), contextOptions: { reducedMotion: 'reduce' } });
 
-    // BLOCKED: the budget_threshold notification TYPE exists (types.ts,
-    // notifications.ts), but it is not emitted on threshold crossing in
-    // local-only mode just by viewing the Budgets page. Verify the trigger
-    // before un-skipping; do not assert a notification the app never emits.
-    test.fixme('CON-E2E-019 · [BDGT-FC-003] crossing the threshold fires a budget_threshold notification', async () => {
-      // TODO: drive whatever engine emits budget_threshold (or confirm Phase),
-      // then assert NotificationCenter shows it.
+    test('CON-E2E-019 · [BDGT-FC-003] crossing the threshold fires a budget_threshold notification', async ({ page }) => {
+      await page.goto('/dashboard');
+      await page.getByRole('button', { name: /^Notifications/ }).first().click();
+      const sheet = page.getByRole('dialog', { name: 'Notifications' });
+      await expect(sheet.getByRole('heading', { name: /^Needs you/ })).toBeVisible();
+      const card = sheet.getByText(/is over the May budget$/);
+      await expect(card).toBeVisible();
+      await expect(sheet.getByText(/^\$50(\.00)? over$/)).toBeVisible();
+      await sheet.getByRole('button', { name: 'Review budget', exact: true }).click();
+      await expect(page).toHaveURL(/\/budgets\?budgetId=/);
     });
   });
 });

@@ -48,3 +48,8 @@ html.is-native .fixed.inset-0.bg-bg[role="dialog"][aria-modal="true"] .overflow-
   padding-top: calc(4rem + var(--sat));
   padding-bottom: calc(2.5rem + var(--sab));
 }
+
+/* A page that slides in from the right (RouteTransition, +24px) made the document wider than the screen for ~0.4 s. The
+ * WebView then stretches the whole view to fit, and the tab bar jumped down with its labels cut off (seen frame by frame,
+ * 24 Dec 2026). `clip`, not `hidden`: it creates no scroll container, so sticky headers keep working. */
+html.is-native #main-content { overflow-x: clip; }

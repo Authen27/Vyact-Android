@@ -5,11 +5,15 @@
 // from the EXISTING aggregation helpers (monthlyData / spendByCategory / Pulse).
 // This module adds NO financial math; it only frames existing aggregates as cards,
 // ranks them by materiality, and enforces the neutral→positive tone mix (§5).
-import type { Transaction, Budget, BudgetAllocation, Goal, Debt, Asset, ExchangeRates } from '../types';
+import type { Transaction, Budget, BudgetAllocation, Goal, Debt, Asset, ExchangeRates, RecurringSchedule } from '../types';
+import { monthOutlook } from './budgetProgress';
 import { monthlyData, spendByCategory, computePulseScore, totalMonthlyDebtPayment, reportableTxns } from './calculations';
 import { getMonthKey, nowMonthKey, fmtShort } from './format';
 import { getCat } from '../constants';
 import { evergreenByTag } from './evergreen';
+import { savingsRatePct } from './ratios';
+import { isMaterialChange } from './materialChange';
+import { outlookBasisLabel, outlookSentence } from './outlookCopy';
 
 export type FeedTone = 'neutral' | 'positive' | 'constructive';
 export type FeedType = 'mirror' | 'win' | 'trend' | 'forecast' | 'pulse' | 'anomaly' | 'nudge_to_learn';
@@ -46,6 +50,8 @@ export interface FeedInput {
   rates: ExchangeRates;
   budgetAllocations?: BudgetAllocation[];
   includePulse?: boolean;
+  /** v10.147.0 — bills still due this month, for the month outlook's forecast. */
+  recurring?: RecurringSchedule[];
 }
 
 const prevMonthKeys = (txns: Transaction[], n: number): string[] =>
@@ -64,16 +70,17 @@ export function buildInsightFeed(input: FeedInput, limit = 5): FeedCard[] {
 
   // ── win / mirror: savings rate this month ──────────────────────────────────
   if (income > 0) {
-    const rate = Math.round((income - expense) / income * 100);
+    // v10.153.0 — the one savings rate (lib/ratios): so far this month; investments and loan principal count as saved.
+    const rate = savingsRatePct(income, expense);
     if (rate >= 20) {
       cards.push({ id: `win-savings-${mk}`, type: 'win', tone: 'positive', emoji: '💚',
         big: `${rate}% retained`, line: `${C(income - expense)} remains after recorded spending this month so far. Upcoming commitments may still use part of it.`,
-        issue: 'cash-flow', period: mk, basis: 'Income minus reportable spending, divided by recorded income; month to date.',
+        issue: 'cash-flow', period: mk, basis: 'So far this month: income minus spending, divided by income. Investments and loan principal count as saved.',
         to: '/reports?from=savings', materiality: 70 });
     } else {
       cards.push({ id: `mirror-savings-${mk}`, type: 'mirror', tone: 'neutral', emoji: '📊',
         big: `${rate}% retained`, line: `That's the share of recorded income left after spending this month so far. Review bills still to come.`,
-        issue: 'cash-flow', period: mk, basis: 'Income minus reportable spending, divided by recorded income; month to date.',
+        issue: 'cash-flow', period: mk, basis: 'So far this month: income minus spending, divided by income. Investments and loan principal count as saved.',
         to: '/reports?from=savings', materiality: 50 });
     }
   }
@@ -99,6 +106,9 @@ export function buildInsightFeed(input: FeedInput, limit = 5): FeedCard[] {
     for (const [cat, was] of avg) {
       const now = spend[cat] || 0;
       if (was <= 0) continue;
+      // v10.154.0 — only a change worth saying (lib/materialChange): never "Other down 100%" on a few coins.
+      const monthsWith = prior.filter(pmk => (spendByCategory(transactions, pmk, baseCurrency, rates)[cat] ?? 0) > 0).length;
+      if (!isMaterialChange({ category: cat, delta: was - now, monthlyIncome: income, baseCurrency, priorMonthsWithCategory: monthsWith })) continue;
       const drop = Math.round((1 - now / was) * 100);
       if (drop >= 15 && (!best || drop > best.drop)) best = { cat, drop, now, was };
     }
@@ -116,11 +126,19 @@ export function buildInsightFeed(input: FeedInput, limit = 5): FeedCard[] {
     const day = now.getDate();
     const daysInMonth = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
     if (day >= 5 && day < daysInMonth) {
-      const projected = Math.round(expense / day * daysInMonth);
-      cards.push({ id: `forecast-spend-${mk}`, type: 'forecast', tone: 'neutral', emoji: '🔮',
-        big: `≈ ${C(projected)}`, line: `At this pace, your spending lands near ${C(projected)} by month-end.`,
-        issue: 'spending-pace', period: mk, estimated: true, basis: 'Month-to-date expense divided by elapsed calendar days, projected over this month. Bills and timing can change the outcome.',
-        to: '/reports', materiality: 58 });
+      // v10.147.0 — the month outlook (lib/budgetProgress): the projection the Dashboard and Budgets use. A bill
+      // paid on the 1st is counted once, not stretched across the month as the old run-rate did.
+      // v10.153.0 — the cleaned projection (fixed categories and one-offs are never multiplied) and its words.
+      const outlook = monthOutlook({ transactions, schedules: input.recurring, debts, baseCurrency, rates });
+      const sentence = outlookSentence(outlook, baseCurrency);
+      if (sentence) {
+        const projected = Math.round(outlook.projected);
+        const early = outlookBasisLabel(outlook);
+        cards.push({ id: `forecast-spend-${mk}`, type: 'forecast', tone: 'neutral', emoji: '🔮',
+          big: `Spending ≈ ${C(projected)} by month-end`, line: early ? `${sentence} ${early}.` : sentence,
+          issue: 'spending-pace', period: mk, estimated: true, basis: 'Bills and fixed categories count once, one-off big entries are not multiplied, bills still due are added; day-to-day spending is projected at its daily rate.',
+          to: '/reports', materiality: 58 });
+      }
     }
   }
 

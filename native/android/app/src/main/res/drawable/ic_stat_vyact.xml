@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- The status-bar icon for lock-screen notifications (Firebase's default_notification_icon, set by
      scripts/setup-native-push.mjs). Android draws it as a white silhouette tinted with vyact_coral, so it
-     is a single solid shape: a "V". -->
+     is one colour: the Vyact mark's small cut. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="24dp"
     android:height="24dp"
@@ -9,5 +9,14 @@
     android:viewportHeight="24">
     <path
         android:fillColor="#FFFFFFFF"
-        android:pathData="M3.6,4.5h3.6l4.8,10.7l4.8,-10.7h3.6l-6.7,15h-3.4z" />
+        android:pathData="M7.20 19.20C8.12 19.27 8.90 19.24 9.57 19.10C10.23 18.95 10.79 18.66 11.23 18.21C11.68 17.75 11.98 17.15 12.18 16.47C12.38 15.78 12.49 14.99 12.55 14.10A1.00,1.00 0 0,0 10.55,14.10C10.62 14.93 10.64 15.61 10.61 16.16C10.57 16.71 10.48 17.12 10.29 17.47C10.11 17.81 9.82 18.10 9.32 18.34C8.81 18.57 8.12 18.73 7.20 18.80Z" />
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M7.20 19.20C8.99 19.27 10.47 19.17 11.68 18.85C12.90 18.53 13.88 17.98 14.63 17.14C15.38 16.31 15.88 15.23 16.20 13.95C16.52 12.67 16.67 11.19 16.75 9.50A1.10,1.10 0 0,0 14.55,9.50C14.62 11.12 14.62 12.50 14.48 13.62C14.34 14.75 14.07 15.63 13.61 16.34C13.14 17.05 12.46 17.62 11.42 18.05C10.37 18.47 8.99 18.72 7.20 18.80Z" />
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M7.20 19.20C9.92 19.28 12.13 19.10 13.93 18.59C15.73 18.09 17.16 17.25 18.23 16.01C19.31 14.78 20.01 13.19 20.46 11.28C20.91 9.38 21.12 7.16 21.20 4.60A1.20,1.20 0 0,0 18.80,4.60C18.88 7.08 18.85 9.18 18.60 10.92C18.35 12.66 17.89 14.04 17.13 15.15C16.36 16.25 15.27 17.12 13.65 17.74C12.03 18.36 9.92 18.72 7.20 18.80Z" />
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M2.40,18.70a1.90,1.90 0 1,0 3.80,0a1.90,1.90 0 1,0 -3.80,0Z" />
 </vector>

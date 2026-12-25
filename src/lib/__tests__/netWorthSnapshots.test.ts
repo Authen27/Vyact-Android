@@ -11,7 +11,7 @@ import { SupabaseAdapter } from '../supabaseAdapter';
 
 const projection = (patch: Partial<NetWorthProjection> = {}): NetWorthProjection => ({
   baseCurrency: 'INR', assetRows: [{ id: 'bank' } as NetWorthProjection['assetRows'][number]], liabilityRows: [],
-  totalAssets: 1500.004, totalLiabilities: 400.126, netWorth: 1099.88, liquidAssets: 700.5, ...patch,
+  totalAssets: 1500.004, totalLiabilities: 400.126, netWorth: 1099.88, liquidAssets: 700.5, setAsideHeld: 0, ...patch,
 });
 const snap = (month: string, patch: Partial<NetWorthSnapshot> = {}): NetWorthSnapshot => ({
   month, totalAssets: 100, totalLiabilities: 40, netWorth: 60, liquidAssets: 50, currency: 'INR', recordedAt: `${month}-02T09:00:00Z`, ...patch,

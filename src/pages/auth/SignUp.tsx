@@ -82,7 +82,7 @@ export default function SignUp() {
           <p className="text-ink-mid mb-2">
             Your account for <strong className="text-ink">{email}</strong> is created.
           </p>
-          <p className="text-ink-mid text-sm mb-5">
+          <p className="text-ink-mid text-body mb-5">
             Email verification is pending — you can still sign in below. We will show
             a "verification pending" badge in your Settings until you confirm.
           </p>
@@ -100,7 +100,7 @@ export default function SignUp() {
   return (
     <AuthShell title="Create your account">
 
-      <label className="flex items-start gap-2 text-[0.82rem] text-ink-mid select-none cursor-pointer mb-4">
+      <label className="flex items-start gap-2 text-small text-ink-mid select-none cursor-pointer mb-4">
         <input type="checkbox" className="mt-0.5" checked={agreed} onChange={e => setAgreed(e.target.checked)} />
         <span>
           I am 18 or older and agree to the <Link to="/terms" target="_blank" className="text-coral hover:underline">Terms of Service</Link>,{' '}
@@ -116,7 +116,7 @@ export default function SignUp() {
           <button type="button" className="btn-ghost w-full mt-3 inline-flex items-center justify-center gap-2" onClick={() => setStep('email')}>
             <Mail size={14} /> Sign up with email
           </button>
-          <p className="text-center text-[0.78rem] text-ink-dim mt-3">Free to start. Invite your household once you’re in.</p>
+          <p className="text-center text-small text-ink-dim mt-3">Free to start. Invite your household once you’re in.</p>
         </>
       ) : (
       <form onSubmit={onSubmit}>
@@ -129,17 +129,17 @@ export default function SignUp() {
         <Field label="Password" hint="min 8 chars">
           <PasswordInput autoComplete="new-password" value={password} onChange={e => setPassword(e.target.value)} required placeholder="••••••••" minLength={8} />
         </Field>
-        {error && <div role="alert" className="text-terra text-[0.84rem] mb-3">{error}</div>}
+        {error && <div role="alert" className="text-terra text-body mb-3">{error}</div>}
         <Button full type="submit" disabled={submitting || !agreed}>
           {submitting ? 'Creating account…' : <><UserPlus size={14} /> Sign up</>}
         </Button>
-        <button type="button" className="w-full text-center text-[0.82rem] text-ink-dim mt-3 hover:text-ink" onClick={() => setStep('choose')}>
+        <button type="button" className="w-full text-center text-small text-ink-dim mt-3 hover:text-ink" onClick={() => setStep('choose')}>
           ← Use Google instead
         </button>
       </form>
       )}
 
-      <div className="mt-5 pt-4 border-t border-line text-center text-sm text-ink-mid">
+      <div className="mt-5 pt-4 border-t border-line text-center text-body text-ink-mid">
         Already have an account? <Link to={params.get('next') ? `/auth/sign-in?next=${encodeURIComponent(params.get('next')!)}` : '/auth/sign-in'} className="text-coral font-medium hover:underline">Sign in</Link>
       </div>
     </AuthShell>

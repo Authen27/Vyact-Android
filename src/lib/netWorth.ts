@@ -28,6 +28,7 @@
 import type { Account, Asset, Debt, Transaction, ExchangeRates, Liquidity } from '../types';
 import { computeAccountBalance, liveAssetRows, liveTotalAssets } from './accountBalance';
 import { convert } from './format';
+import { owedToYou } from './splitMoney';
 
 export interface LiabilityRow {
   id: string;
@@ -49,6 +50,12 @@ export interface NetWorthProjection {
   netWorth: number;
   /** Liquid assets (cash/bank accounts + liquid legacy assets). */
   liquidAssets: number;
+  /**
+   * v10.155.0 (F1, D1/D8) — the part of `liquidAssets` that is money set aside: bank accounts and liquid manual
+   * assets marked `setAside === true`, archived accounts included exactly as `liquidAssets` includes them, through
+   * the same conversion. Counted in net worth and months covered; never in what is free to spend (`freeToSpend`).
+   */
+  setAsideHeld: number;
 }
 
 const LIABILITY_KINDS: ReadonlySet<Account['kind']> = new Set(['credit_card', 'loan']);
@@ -109,6 +116,48 @@ export function cardDues(projection: Pick<NetWorthProjection, 'liabilityRows'>):
 }
 
 /**
+ * v10.155.0 (F1) — THE free-to-spend rule: liquid money, less the money set aside, less what the cards owe.
+ * Accounts' Spendable now, Net Worth and Pip all read it, so the three cannot disagree (Q5-005, Q5-005-SA).
+ */
+export function freeToSpend(projection: Pick<NetWorthProjection, 'liquidAssets' | 'setAsideHeld'>, dues: number): number {
+  return round2(projection.liquidAssets - projection.setAsideHeld - dues);
+}
+
+/**
+ * v10.155.0 (F1) — what the Cash available tile (Net Worth) shows. The VALUE is the everyday figure (money set aside
+ * left out), while the cushion TONE keeps reading the total including set-aside money (`toneBase`): the 6-month cushion
+ * is the household's whole liquid money, the same figure Months covered uses (builder's call in the spec).
+ */
+export function cashAvailableView(
+  projection: Pick<NetWorthProjection, 'liquidAssets' | 'setAsideHeld'>, dues: number,
+): { everyday: number; setAside: number; free: number; toneBase: number } {
+  return {
+    everyday: round2(projection.liquidAssets - projection.setAsideHeld),
+    setAside: projection.setAsideHeld,
+    free: freeToSpend(projection, dues),
+    toneBase: projection.liquidAssets,
+  };
+}
+
+/** A liquid asset row that is money set aside (F1): a set-aside bank account, or a set-aside liquid manual asset. */
+function isSetAsideRow(r: NetWorthProjection['assetRows'][number]): boolean {
+  if (r.liquidity !== 'liquid') return false;
+  if (r.source === 'account') return r.account?.kind === 'bank' && r.account.setAside === true;
+  if (r.source === 'asset') return r.asset?.setAside === true;
+  return false;
+}
+
+/**
+ * v10.153.0 (owner decision 19 Dec 2026) — debt-to-assets as BORROWING: loans and other debts, not this month's card
+ * bills, which most households pay in full (Ananya saw half her assets "borrowed" from one card bill). Card bills are
+ * still subtracted in net worth and shown on their own as "Card bills due". 0 with no assets.
+ */
+export function borrowingToAssetsPct(totalAssets: number, totalLiabilities: number, dues: number): number {
+  if (!(totalAssets > 0)) return 0;
+  return round2(Math.max(0, totalLiabilities - dues) / totalAssets * 100);
+}
+
+/**
  * The ONE net-worth projection. Reads only store state; writes nothing.
  * Pure — parity-portable to the server unchanged.
  */
@@ -152,12 +201,19 @@ export function computeNetWorth(
           currency: baseCurrency, liquidity: 'short', source: 'account', account });
       }
     }
+    // v10.134.0 (Track Q6; FE-MNY-08): the others' unpaid shares of full-debit splits left the paying account and are
+    // owed back. They are the household's (net worth), but never liquid and never free to spend.
+    const owed = owedToYou(transactions);
+    if (owed > 0) {
+      assetRows.push({ id: 'owed-to-you', name: 'Owed to you', value: owed, currency: baseCurrency, liquidity: 'short', source: 'split' });
+    }
   const liabilityRows = liveLiabilityRows(debts, accounts, transactions, baseCurrency, rates);
   const totalAssets = liveTotalAssets(assetRows);
   const totalLiabilities = round2(liabilityRows.reduce((s, r) => s + r.value, 0));
   const liquidAssets = round2(
     assetRows.filter(r => r.liquidity === ('liquid' as Liquidity)).reduce((s, r) => s + r.value, 0),
   );
+  const setAsideHeld = round2(assetRows.filter(isSetAsideRow).reduce((s, r) => s + r.value, 0));
   return {
     baseCurrency,
     assetRows,
@@ -166,5 +222,6 @@ export function computeNetWorth(
     totalLiabilities,
     netWorth: round2(totalAssets - totalLiabilities),
     liquidAssets,
+    setAsideHeld,
   };
 }

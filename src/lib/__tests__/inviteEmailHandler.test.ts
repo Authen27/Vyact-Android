@@ -68,7 +68,7 @@ describe('household invitation email (#9)', () => {
       inviteUrl: 'https://vyact.app/invite/ab%2Bc', expiresOn: '2026-10-27',
     });
     expect(mail.subject).not.toMatch(/[\r\n]/);
-    expect(mail.html).not.toMatch(/<img|<b>Admin/);
+    expect(mail.html).not.toMatch(/<img src=x|<b>Admin/);   // v10.157.0: the layout carries the app icon; only injected tags are forbidden
     expect(mail.html).toContain('&lt;img src=x onerror=alert(1)&gt;');
     expect(mail.html).toContain('href="https://vyact.app/invite/ab%2Bc"');
     expect(mail.text).toContain('Accept the invitation: https://vyact.app/invite/ab%2Bc');

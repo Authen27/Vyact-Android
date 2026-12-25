@@ -22,7 +22,10 @@ const PAD = 12;      // the menu's padding + border
 const GAP = 6;       // between trigger and menu
 const EDGE = 8;      // from the viewport edge
 
-export default function OverflowMenu({ items, label = 'More', ariaLabel, align = 'right' }: {
+// v10.149.0 (owner critique, copy sweep) — the trigger is the ⋯ icon alone by default: "⋯ More" on every row of a
+// list (Debts, Insights, Splits) repeated a word the icon already says. Its accessible name stays specific
+// ("More actions for Car loan"); a visible label is still possible where a lone menu needs one.
+export default function OverflowMenu({ items, label = '', ariaLabel, align = 'right' }: {
   items: OverflowItem[];
   label?: string;
   /** Accessible name of the trigger when the visible label is not enough ("More actions for Car loan"). */
@@ -90,9 +93,9 @@ export default function OverflowMenu({ items, label = 'More', ariaLabel, align =
         aria-controls={open ? id : undefined}
         aria-label={ariaLabel}
         onClick={() => { setPos(null); setOpen(o => !o); }}
-        className="btn-ghost !min-h-[40px] !px-3 inline-flex items-center gap-1.5"
+        className={`btn-ghost !min-h-[40px] inline-flex items-center justify-center gap-1.5 ${label ? '!px-3' : '!w-10 !px-0'}`}
       >
-        <MoreHorizontal size={15} aria-hidden /> {label}
+        <MoreHorizontal size={16} aria-hidden />{label && <span>{label}</span>}
       </button>
       {open && pos && typeof document !== 'undefined' && createPortal(
         <div ref={menu} id={id} role="menu" aria-label={ariaLabel ?? label} data-testid="overflow-menu"
@@ -112,7 +115,7 @@ export default function OverflowMenu({ items, label = 'More', ariaLabel, align =
               role="menuitem"
               disabled={item.disabled}
               onClick={() => { setOpen(false); item.onSelect(); }}
-              className="flex items-center gap-2.5 min-h-[44px] px-3 rounded-r2 text-left text-[14px] hover:bg-bg3 focus:bg-bg3 outline-none disabled:opacity-40 disabled:cursor-not-allowed"
+              className="flex items-center gap-2.5 min-h-[44px] px-3 rounded-r2 text-left text-body hover:bg-bg3 focus:bg-bg3 outline-none disabled:opacity-40 disabled:cursor-not-allowed"
               style={item.danger ? { color: 'var(--crit-text)' } : { color: 'hsl(var(--ink))' }}
             >
               {item.icon && <span aria-hidden className="flex-shrink-0">{item.icon}</span>}

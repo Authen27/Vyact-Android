@@ -72,15 +72,15 @@ export class ErrorBoundary extends React.Component<ErrorBoundaryProps, ErrorBoun
       return this.props.fallback || (
         <div role="alert" className="flex flex-col items-center justify-center gap-3 min-h-screen bg-bg text-ink p-8 text-center font-ui">
           <Pip size={56} />
-          <h1 className="display-italic font-medium text-2xl">This page didn't load</h1>
-          <p className="text-ink-mid text-[14.5px] max-w-[380px]">
+          <h1 className="display-italic font-medium text-headline">This page didn't load</h1>
+          <p className="text-ink-mid text-body max-w-[380px]">
             Nothing you entered was lost; your entries are saved on this device and sync when the page is back.
           </p>
           <div className="flex flex-wrap justify-center gap-2 mt-1">
             <button type="button" className="btn-primary" onClick={this.handleReset}>Try again</button>
             <a className="btn-ghost" href="/dashboard">Go to Dashboard</a>
           </div>
-          <p className="text-ink-dim text-[12.5px] mt-1.5">
+          <p className="text-ink-dim text-small mt-1.5">
             Keeps happening?{' '}
             <button type="button" className="text-coral underline-offset-2 hover:underline min-h-[44px]" onClick={this.handleCopy}>
               {this.state.copied ? 'Copied' : 'Copy error details'}
@@ -88,7 +88,7 @@ export class ErrorBoundary extends React.Component<ErrorBoundaryProps, ErrorBoun
             for support
           </p>
           {this.state.showDetails && this.state.error && (
-            <pre className="well text-left text-[12px] text-ink-mid p-3 max-w-[480px] w-full overflow-x-auto whitespace-pre-wrap select-all">
+            <pre className="well text-left text-meta text-ink-mid p-3 max-w-[480px] w-full overflow-x-auto whitespace-pre-wrap select-all">
               {`${this.state.error.name}: ${this.state.error.message}`}
             </pre>
           )}

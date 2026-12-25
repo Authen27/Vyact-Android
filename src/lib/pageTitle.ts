@@ -18,9 +18,14 @@ const AUTH: Record<string, string> = {
   'reset-password': 'Choose a new password', verified: 'Email verified',
 };
 
+/** v10.153.0 (owner decision 19 Dec 2026) — public pages keep the brand line ("Family budget app"); the signed-in app
+ *  says only "{Page} · Vyact", so a single person or a couple is not told the app is for a family. */
+const PUBLIC_SEGMENTS: ReadonlySet<string> = new Set(['privacy', 'terms', 'cookies', 'invite']);
+
 /** The document title for an app path. */
 export function titleFor(pathname: string): string {
   const [seg = '', sub = ''] = pathname.split('/').filter(Boolean);
   const name = seg === 'auth' ? AUTH[sub] : BY_SEGMENT[seg];
-  return name ? `${name} · ${APP_TITLE}` : APP_TITLE;
+  if (!name) return APP_TITLE;
+  return seg === 'auth' || PUBLIC_SEGMENTS.has(seg) ? `${name} · ${APP_TITLE}` : `${name} · Vyact`;
 }

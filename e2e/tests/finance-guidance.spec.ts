@@ -34,7 +34,8 @@ test('FIN-FC-001 - Reports keeps full Needs and Wants amounts inside narrow cont
     const mix = page.getByRole('region', { name: 'Needs vs Wants', exact: true });
     await expect(mix).toBeVisible();
     await expect(report.locator('.recharts-sector').first()).toBeVisible();
-    await expect(report.locator('.recharts-area-curve').first()).toBeVisible();
+    // v10.153.0: one month of entries is a point, not a trend (the chart starts at the first month).
+    await expect(report.getByText('Your trend starts next month')).toBeVisible();
     expect(await report.locator('.recharts-bar-rectangle').evaluateAll(elements => elements.some(element => element.getBoundingClientRect().height > 1))).toBe(true);
     await expect(mix.locator('dd')).toHaveCount(2);
     await expect(mix.getByText('Unclassified: $25', { exact: true })).toBeVisible();
@@ -47,7 +48,7 @@ test('FIN-FC-001 - Reports keeps full Needs and Wants amounts inside narrow cont
     // Aurora 4.0 RP2 — the position is one row: net worth, liquid assets, the runway and a link to Net Worth.
     await expect(report.getByRole('region', { name: 'Essential-spend runway', exact: true })).toBeVisible();
     await expect(report.getByRole('link', { name: 'Net Worth →', exact: true })).toBeVisible();
-    await expect(report.getByText('Chart window:', { exact: false })).toBeVisible();
+    await expect(report.getByTestId('chart-window')).toBeVisible();
     await expect(report.getByText('By member', { exact: true })).toBeVisible();
     await expect(report.getByText('By account', { exact: true })).toBeVisible();
     await expect(report.getByRole('heading', { name: /Tax/ })).toHaveCount(0);
@@ -60,7 +61,7 @@ test('FIN-FC-001 - Reports keeps full Needs and Wants amounts inside narrow cont
   await page.getByLabel('Date range').selectOption('this-month');
   for (const period of ['Day', 'Week', 'Month', 'Quarter', 'Year']) {
     await page.getByRole('tab', { name: period, exact: true }).click();
-    await expect(page.getByText('Chart window:', { exact: false })).toContainText(`Grouped by ${period.toLowerCase()}`);
+    await expect(page.getByTestId('chart-window')).toContainText(`grouped by ${period.toLowerCase()}`);
   }
 });
 
@@ -75,6 +76,9 @@ test('FIN-FC-002 - Ask examples fill the composer without calling Ask Vyact', as
     await page.goto('/chat');
     const composer = page.getByRole('textbox', { name: 'Your question or entry', exact: true });
     await expect(page.getByRole('heading', { name: 'Pip', exact: true })).toHaveCSS('font-weight', '400');
+    // v10.148.0 (Pip review) — four examples show by default; the rest are one tap away.
+    await expect(page.locator('[data-testid^="ask-intent-"]')).toHaveCount(4);
+    await page.getByTestId('ask-more-examples').click();
     // v10.52.0 — each example is one chip: its visible text is the label, the full
     // sentence is its tooltip, and tapping it fills the composer. Touch target is
     // 44px tall on phones (36px from sm up).
@@ -105,7 +109,9 @@ test('FIN-FC-002 - Ask examples fill the composer without calling Ask Vyact', as
   expect(modelCalls).toBe(0);
 });
 
-test('FIN-FC-003 - follow-up questions remain editable and examples stay available after a reply', async ({ page }) => {
+// v10.141.0 (owner, 21 Nov 2026): once a chat has started there is no Show / Hide examples toggle; New chat
+// brings the examples back.
+test('FIN-FC-003 - follow-up questions remain editable, and the examples return with New chat', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 900 });
   await page.addInitScript(() => localStorage.setItem('vt_chat_history_local', JSON.stringify([
     { role: 'user', content: 'Show my spending' },
@@ -116,9 +122,11 @@ test('FIN-FC-003 - follow-up questions remain editable and examples stay availab
   expect(await followUp.evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true);
   await page.getByTestId('ask-vyact-chip-0').click();
   await expect(page.getByRole('textbox', { name: 'Your question or entry', exact: true })).toHaveValue('What are my top spending categories this month?');
-  await page.getByRole('button', { name: 'Show examples', exact: true }).click();
-  await expect(page.getByTestId('ask-intent-add-expense')).toBeVisible();
   await expect(page.getByText('Review the recorded entries.', { exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: /^(Show|Hide) examples$/ })).toHaveCount(0);
+  await expect(page.getByTestId('ask-intent-add-expense')).toHaveCount(0);
+  await page.getByRole('button', { name: 'New chat', exact: true }).first().click();
+  await expect(page.getByTestId('ask-intent-add-expense')).toBeVisible();
 });
 
 test('FIN-FC-005 - Ask set-up buttons open the budget, debt and asset forms', async ({ page }) => {
@@ -128,6 +136,7 @@ test('FIN-FC-005 - Ask set-up buttons open the budget, debt and asset forms', as
     await page.setViewportSize({ width: 390, height: 900 });
     await page.goto('/reports');
     await page.getByRole('button', { name: 'Ask Pip', exact: true }).click();
+    await page.getByTestId('ask-more-examples').click();   // v10.148.0 — behind More examples
     const setup = page.getByRole('region', { name: 'Set up with a form', exact: true });
     await setup.getByRole('button', { name: label }).click();
     await page.waitForURL(`**${path}`);

@@ -62,14 +62,14 @@ export default function PhonePushPrompt() {
   }
 
   return (
-    <div className="mx-1 mb-3 rounded-xl border border-coral/30 bg-coral/[0.06] px-3.5 py-3 space-y-2" data-testid="phone-push-prompt">
-      <div className="text-sm font-semibold text-ink">Get these in your phone's notifications</div>
-      <p className="text-[0.8rem] text-ink-dim">
+    <div className="mx-1 mb-3 rounded-r2 border border-coral/30 bg-coral/[0.06] px-3.5 py-3 space-y-2" data-testid="phone-push-prompt">
+      <div className="text-body font-semibold text-ink">Get these in your phone's notifications</div>
+      <p className="text-small text-ink-dim">
         {iosHint
           ? pushRefusalMessage('ios_not_installed')
           : 'Right now alerts only show inside Vyact. Turn on phone notifications to see bills due and budgets at 80% on your lock screen, even when Vyact is closed.'}
       </p>
-      {problem && <p className="text-[0.8rem] text-ink" role="alert">{problem}</p>}
+      {problem && <p className="text-small text-ink" role="alert">{problem}</p>}
       <div className="flex gap-2">
         {!iosHint && (
           <button type="button" className="btn-primary btn-sm" disabled={busy} onClick={() => void turnOn()}>

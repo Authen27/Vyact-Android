@@ -20,7 +20,8 @@ describe('A5 · Plan and Track pages', () => {
     expect(out).toMatch(/aria-haspopup="menu"/);
     expect(out).toMatch(/aria-expanded="false"/);
     expect(out).toMatch(/aria-label="More actions for Car loan"/);
-    expect(out).toMatch(/> More<\/button>/);
+    // v10.149.0 (owner critique): the trigger is the ⋯ icon alone; the accessible name carries the words.
+    expect(out).not.toMatch(/> More<\/button>/);
     expect(out).not.toMatch(/role="menu"/);
     expect(renderToStaticMarkup(<OverflowMenu items={[]} />)).toBe('');
     const menu = read('components/ui/OverflowMenu.tsx');
@@ -39,43 +40,51 @@ describe('A5 · Plan and Track pages', () => {
     expect(s).not.toMatch(/[▾▴]/);
     expect(s).toMatch(/'See who owes what →'/);
     // FIT1 — date · people under the name; the amount alone on the right.
-    expect(s).toMatch(/\{formatDate\(txn\.date, profile\.dateFormat\)\} · \{split\.participants\.length\}/);
+    // v10.148.0 (Part B) — a short date ("Today", "Fri", "Nov 20").
+    expect(s).toMatch(/\{shortDate\(txn\.date, profile\.dateFormat\)\} · \{split\.participants\.length\}/);
   });
 
   it('A5-T1-T2-001 · Transactions: no separate count/net strip; the month pill is 12px with entries', () => {
     const s = read('pages/Transactions.tsx');
     expect(s).not.toMatch(/'transaction' : 'transactions'/);
-    expect(s).toMatch(/className="sticky top-0 z-10 flex items-center gap-2\.5 px-3\.5 py-2\.5 rounded-r2"/);
+    // v10.149.0 (audit #13): the pill wraps at large text sizes.
+    expect(s).toMatch(/className="sticky top-0 z-10 flex flex-wrap items-center gap-x-2\.5 gap-y-1 px-3\.5 py-2\.5 rounded-r2"/);
     expect(s).toMatch(/'entry' : 'entries'/);
   });
 
   it('A5-BG1-BG2-001 · Budgets: every bar is the inset trough; the hero has Edit and Delete like the cards', () => {
     const s = read('pages/Budgets.tsx');
     expect(s).not.toMatch(/bg-bg3 rounded-full/);
-    expect(s.match(/className="trough h-/g)?.length).toBeGreaterThanOrEqual(4);
+    // v10.149.0: spending outside the budget lost its red full bar, so one trough fewer.
+    expect(s.match(/className="trough h-/g)?.length).toBeGreaterThanOrEqual(3);
     expect(s).not.toMatch(/edit ▸/);
-    expect(s).toMatch(/aria-label=\{`Edit the \$\{budgetTitle\(b\)\} budget`\}/);
-    expect(s).toMatch(/aria-label=\{`Delete the \$\{budgetTitle\(b\)\} budget`\}/);
+    // v10.148.0 (Android UX audit #12) — the hero carries no Edit / Delete beside its figure; each card keeps Edit
+    // and puts Delete behind its ⋯ menu.
+    expect(s).not.toMatch(/aria-label=\{`Delete the \$\{budgetTitle\(b\)\} budget`\}/);
+    expect(s).toMatch(/ariaLabel=\{`More actions for the \$\{budgetTitle\(b\)\} budget`\}/);
+    expect(s).toContain("{ label: 'Delete budget', onSelect:");
   });
 
   it('A5-R1-R2-FIT2-001 · Recurring: shared category tile, Edit before Delete, phones open the editor with Delete', () => {
     const tile = renderToStaticMarkup(<CategoryTile icon="🏠" color="#c08040" />);
     expect(tile).toMatch(/width:34px;height:34px/);
-    expect(tile).toMatch(/color-mix\(in srgb, #c08040 15%, transparent\)/);
+    expect(tile).toMatch(/color-mix\(in srgb, #c08040 16%, transparent\)/);
     expect(tile).toMatch(/box-shadow:var\(--neu-sm\)/);
     const s = read('pages/Recurring.tsx');
-    expect(s).toMatch(/<CategoryTile icon=\{cat\.icon\} color=\{cat\.color\} \/>/);
+    // v10.154.1 (BUG-15): one icon per schedule on every screen (lib/entryIcon).
+    expect(s).toMatch(/<CategoryTile icon=\{entryIcon\(s\.transactionTemplate\.type, s\.transactionTemplate\.category\)\} color=\{cat\.color\} \/>/);
     expect(s).toMatch(/aria-label="Edit schedule"[^]*?aria-label="Delete schedule"/);
     expect(s).toMatch(/className="sm:hidden absolute inset-0 z-\[1\]"/);
     expect(s).toMatch(/if \(await deleteSchedule\(editing\)\)/);
-    expect(s).toMatch(/Delete schedule\s*<\/button>/);
+    // v10.148.0 (H2) — the shared footer carries it.
+    expect(s).toMatch(/label: 'Delete schedule'/);
   });
 
   it('A5-DB1-DB2-DBT3-001 · Debts: left-aligned summary, Pay and Schedule in view, the rest in ⋯, ring says paid off', () => {
     const s = read('pages/Debts.tsx');
     expect(s).toMatch(/data-testid="debts-summary"/);
     expect(s).toMatch(/card-raised p-4 text-left min-w-0 \$\{s\.wide \? 'col-span-2 sm:col-span-1' : ''\}/);
-    expect(s).toMatch(/<div className="ui-label">\{s\.label\}<\/div>\s*<div className=\{`num text-xl/);
+    expect(s).toMatch(/<div className="ui-label">\{s\.label\}<\/div>\s*<div className=\{`num text-title/);
     expect(s).toMatch(/<button className="btn-primary" onClick=\{onPay\}>/);
     expect(s).toMatch(/<OverflowMenu ariaLabel=\{`More actions for \$\{d\.name\}`\}[^]*?'Payments'[^]*?'Undo last payment'[^]*?'Edit loan'[^]*?'Mark paid off'/);
     expect(s).not.toMatch(/by \{clears\}/);
@@ -95,21 +104,26 @@ describe('A5 · Plan and Track pages', () => {
   });
 
   it('A5-TERM1-001 · "Available cash" is the Accounts figure; Net Worth and Reports say "Liquid assets"', () => {
-    expect(read('pages/Accounts.tsx')).toMatch(/label="Available cash"/);
-    expect(read('pages/Accounts.tsx')).not.toMatch(/Cash available/);
-    expect(read('pages/NetWorth.tsx')).toMatch(/label: 'Liquid assets'/);
+    // v10.147.0 (UX audit B): one name for cash you can use — "Cash available" (lib/glossary) on all three pages.
+    expect(read('pages/Accounts.tsx')).toMatch(/label=\{METRIC\.cashAvailable\.label\}/);
+    expect(read('pages/Accounts.tsx')).not.toMatch(/Available cash/);
+    expect(read('pages/NetWorth.tsx')).toMatch(/label: METRIC\.cashAvailable\.label/);
     expect(read('pages/NetWorth.tsx')).not.toMatch(/Money you can reach/);
-    expect(read('pages/Reports.tsx')).toMatch(/label: 'Liquid assets', value: position\.liquidAssets/);
+    expect(read('pages/Reports.tsx')).toMatch(/label: METRIC\.cashAvailable\.label, value: position\.liquidAssets/);
   });
 
   it('A5-NW1-NW3-001 · Net Worth: waterfall labels under the bars on phones, borderless rows, sentence-case ratios', () => {
     const s = read('pages/NetWorth.tsx');
-    expect(s).toMatch(/className="flex flex-col sm:flex-row sm:items-center gap-1 sm:gap-2"/);
-    expect(s).toMatch(/text-\[12px\] text-ink-mid sm:whitespace-nowrap/);
+    // v10.148.0 (Android UX audit #1) — one stacked bar with a legend (three bars put labels under the wrong bar).
+    expect(s).toContain('data-testid="networth-bar"');
+    expect(s).toMatch(/What you owe <b className="num text-ink-mid">/);
     expect(s).not.toMatch(/bg-bg border border-line rounded-lg/);
-    expect(s.match(/className="tile px-4 py-3/g)).toHaveLength(3);
-    expect(s).toMatch(/<div className="text-\[12px\] leading-snug text-ink-dim">\{r\.sub\}<\/div>/);
-    for (const sub of ['Cash and savings you could use today', 'Share of what you own that is borrowed', 'No income recorded this month']) {
+    // v10.134.0 (Q6): the fourth is Owed to you.
+    expect(s.match(/className="tile px-4 py-3/g)).toHaveLength(4);
+    expect(s).toMatch(/<div className="text-meta leading-snug text-ink-dim">\{r\.sub\}<\/div>/);
+    // v10.147.0: from lib/glossary; v10.153.0: card bills due are named instead when there are any.
+    expect(s).toContain(': METRIC.debtToAssets.definition,');
+    for (const sub of ['Everyday cash you could use today', 'No income recorded this month']) {
       expect(s).toContain(`'${sub}'`);
     }
   });

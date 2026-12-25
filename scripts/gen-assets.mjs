@@ -1,4 +1,4 @@
-// Rasterizes the pip SVG sources (assets-src/) into the PNGs that
+// Rasterizes the Vyact mark's SVG sources (assets-src/) into the PNGs that
 // @capacitor/assets consumes (assets/). Run in CI before `@capacitor/assets
 // generate`. Keeps the committed source as crisp vector art.
 

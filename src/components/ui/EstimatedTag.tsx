@@ -67,7 +67,8 @@ export default function EstimatedTag({ confidence, source, className = '', title
         : 'bg-bg3 text-ink-mid border-line';
   return (
     <span
-      className={`inline-flex items-center gap-1 rounded-full border px-1.5 py-0.5 font-mono text-[0.55rem] tracking-[0.1em] uppercase leading-none ${tone} ${className}`}
+      // v10.148.0 (Android UX audit #18) — sentence case in the body face (was "≈ ESTIMATED" in mono capitals).
+      className={`inline-flex items-center gap-1 rounded-full border px-1.5 py-0.5 text-caption font-medium leading-none ${tone} ${className}`}
       title={title ?? copy.title}
     >
       {copy.glyph && <span aria-hidden>{copy.glyph}</span>}

@@ -34,7 +34,7 @@ export default function SubNav() {
             <NavLink
               key={r.to}
               to={r.to}
-              className="flex items-center min-h-[44px] pt-2.5 pb-[11px] font-ui text-[13.5px] whitespace-nowrap flex-shrink-0"
+              className="flex items-center min-h-[44px] pt-2.5 pb-[11px] font-ui text-body whitespace-nowrap flex-shrink-0"
               style={tabStyle}
             >
               {r.label}
@@ -54,7 +54,7 @@ export default function SubNav() {
             <NavLink
               key={r.to}
               to={r.to}
-              className="flex items-center min-h-[48px] pt-3.5 pb-[13px] font-ui text-[14px] whitespace-nowrap flex-shrink-0"
+              className="flex items-center min-h-[48px] pt-3.5 pb-[13px] font-ui text-body whitespace-nowrap flex-shrink-0"
               style={tabStyle}
             >
               {r.label}

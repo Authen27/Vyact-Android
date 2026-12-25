@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { readFileSync, readdirSync, existsSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import {
-  spendRows, spendByCategoryInRange, spendByCategory, monthlyData, countSpendEntries, spendEntryKey, isLoanPrincipalRow,
+  spendRows, spendByCategoryInRange, spendByCategory, monthlyData, countSpendEntries, spendEntryKey, isLoanPrincipalRow, loanPrincipalRows,
 } from '../calculations';
 import { txnsFromRows } from '../serverEngine';
 import { computeAccountBalance } from '../accountBalance';
@@ -57,14 +57,14 @@ describe('Track E · E2: WhatsApp reads the app\'s spending', () => {
     expect(large.map(s => s.dedupeKey)).toEqual(['txn:food']);
     // The evening digest: today's spending rows only (the private one makes the day "logged", not counted).
     const digest = dailyDigest({ household: HH, today: '2026-10-14', txns: rows, members: MEMBERS, names: {}, memberCount: 2 });
-    expect(digest[0].values.slice(1, 3)).toEqual(['18,000', '1']);
+    expect(digest[0].values.slice(1, 3)).toEqual(['₹18,000', '1']);
     // The weekly summary counts the same entries.
     expect(weeklySummary({ household: HH, today: '2026-10-14', txns: rows, member: MEMBERS[0], weekKey: 'w' })?.values.slice(1))
       .toEqual(['1', 'Food & Dining']);
     // Month close: September's total is the app's September spending.
     const close = monthClose({ household: HH, today: '2026-10-01', txns: rows, members: MEMBERS });
     const sept = spendByCategoryInRange(txnsFromRows(rows), '2026-09-01', '2026-09-30', 'INR', {});
-    expect(close[0].values[2]).toBe('4,000');
+    expect(close[0].values[2]).toBe('₹4,000');
     expect(sept).toEqual({ groceries: 4000 });
   });
 
@@ -110,22 +110,24 @@ const LEDGER: Transaction[] = [
 /** The same ledger as the app held it before Track E: the principal rows carry no split, so nothing reads them as spending. */
 const WITHOUT_RULE = LEDGER.map(t => (t.type === 'transfer' ? { ...t, emiSplit: undefined } : t));
 
-describe('Track E · E3: a loan payment counts in full as Loan / EMI spending', () => {
+// v10.153.0 (owner decision 19 Dec 2026) REVERSES E-1: a loan payment's principal is saved, not spending. Only the
+// interest is Loan payment spending; the principal is reported through loanPrincipalRows() and listed as a payment.
+describe('Loan payments since v10.153.0: the interest is spending, the principal is saved', () => {
   beforeEach(() => { vi.useFakeTimers({ now: new Date(2026, 9, 14, 12, 0), toFake: ['Date'] }); });
   afterEach(() => { vi.useRealTimers(); });
 
-  it('TE3-001 · every loan payment counts: EMI interest + principal, and a prepayment (E-1)', () => {
+  it('TE3-001 · only the interest is spending; the principal (EMI and prepayment) is saved and reported apart', () => {
     const sept = monthlyData(LEDGER, '2026-09', 'INR', {});
-    expect(sept).toEqual({ income: 80_000, expense: 70_000, net: 10_000 });          // 5,000 + 4,000 + 11,000 + 50,000
-    expect(spendByCategory(LEDGER, '2026-09', 'INR', {})).toEqual({ groceries: 5_000, loan_emi: 65_000 });
-    expect(spendByCategory(LEDGER, '2026-10', 'INR', {})).toEqual({ loan_emi: 15_000 });   // the full EMI
-    // Before Track E the same ledger counted only the interest.
+    expect(sept).toEqual({ income: 80_000, expense: 9_000, net: 71_000 });           // 5,000 groceries + 4,000 interest
+    expect(spendByCategory(LEDGER, '2026-09', 'INR', {})).toEqual({ groceries: 5_000, loan_emi: 4_000 });
+    expect(spendByCategory(LEDGER, '2026-10', 'INR', {})).toEqual({ loan_emi: 3_500 });   // the EMI's interest
+    // The same as a ledger whose principal rows carry no split.
     expect(monthlyData(WITHOUT_RULE, '2026-09', 'INR', {}).expense).toBe(9_000);
-    // The principal is read as Loan / EMI; the row itself stays a transfer.
     const principal = LEDGER.find(t => t.id === 'op1-p')!;
     expect(isLoanPrincipalRow(principal)).toBe(true);
-    expect(spendRows([principal])).toEqual([{ ...principal, type: 'expense', category: 'loan_emi' }]);
+    expect(spendRows([principal])).toEqual([]);
     expect(principal.type).toBe('transfer');
+    expect(loanPrincipalRows(LEDGER.filter(t => t.date.startsWith('2026-09'))).reduce((a, t) => a + t.amount, 0)).toBe(61_000);
   });
 
   it('TE3-002 · the ledger is untouched: balances, the loan\'s outstanding and net worth are what they were', () => {
@@ -147,48 +149,51 @@ describe('Track E · E3: a loan payment counts in full as Loan / EMI spending', 
     const legacy = emi('x', '2026-10-01', 100, 900).map(t => ({ ...t, emiSplit: { ...t.emiSplit!, operation_id: undefined } }));
     expect(spendEntryKey(legacy[0])).toBe('x-i');
     expect(spendEntryKey(legacy[1])).toBe('x-i');
-    expect(countSpendEntries(spendRows(LEDGER.filter(t => t.date.startsWith('2026-09'))))).toBe(3);   // groceries, the EMI, the prepayment
+    expect(countSpendEntries(spendRows(LEDGER.filter(t => t.date.startsWith('2026-09'))))).toBe(2);   // groceries, the EMI's interest (the prepayment has none)
   });
 
-  it('TE3-004 · the Loan / EMI budget line compares like with like, and still alerts at 100% (E-2)', () => {
+  it('TE3-004 · the Loan payment budget line counts the interest, and alerts at 100% of it', () => {
     const budgets = [{ id: 'b', limit: 15_000, currency: 'INR', scope: 'month', periodYear: 2026, periodMonth: 10, periodStart: '2026-10-01', periodEnd: '2026-10-31' }] as Budget[];
-    const allocations = [{ id: 'a', budgetId: 'b', category: 'loan_emi', amount: 15_000 }] as BudgetAllocation[];
-    const cards = budgetThresholdNotifs(budgets, allocations, LEDGER, DEFAULT_PREFS, [], { householdId: 'h', baseCurrency: 'INR', rates: {} }, '2026-10-14');
-    expect(cards.map(c => c.dedupeKey)).toEqual(['budget_threshold:b:loan_emi:2026-10-01:100']);
-    expect(budgetThresholdNotifs(budgets, allocations, WITHOUT_RULE, DEFAULT_PREFS, [], { householdId: 'h', baseCurrency: 'INR', rates: {} }, '2026-10-14')).toEqual([]);
+    const line = (amount: number) => [{ id: 'a', budgetId: 'b', category: 'loan_emi', amount }] as BudgetAllocation[];
+    const ctx = { householdId: 'h', baseCurrency: 'INR', rates: {} };
+    expect(budgetThresholdNotifs(budgets, line(15_000), LEDGER, DEFAULT_PREFS, [], ctx, '2026-10-14')).toEqual([]);   // 3,500 of 15,000
+    expect(budgetThresholdNotifs(budgets, line(3_500), LEDGER, DEFAULT_PREFS, [], ctx, '2026-10-14').map(c => c.dedupeKey))
+      .toEqual(['budget_threshold:b:loan_emi:2026-10-01:100']);
   });
 
-  it('TE3-005 · Pip says the same: Loan / EMI spending in full, one entry per payment', () => {
+  it('TE3-005 · Pip says the same: Loan payment spending is the interest, one entry per payment', () => {
     const profile = { baseCurrency: 'INR', household: 'family', language: 'en' } as unknown as Profile;
     const summary = buildSafeSummary(LEDGER, [], [], [DEBT], [], profile, { INR: 1 }, [BANK, LOAN_ACC]);
     const ctx = { summary, transactions: LEDGER, budgets: [], goals: [], debts: [DEBT], assets: [], accounts: [BANK, LOAN_ACC], profile, rates: { INR: 1 }, baseCurrency: 'INR' } as unknown as AssistantContext;
     const intent = (entities: Record<string, unknown>): IntentResult => ({ id: 'interpret.lookup', bucket: 'interpret', confidence: 0.9, entities: { text: 'q', ...entities } });
     const sept = resolveIntent(intent({ period: 'last month' }), ctx).facts as { total_spent: string; categories_in_period: Record<string, string>[] };
-    expect(sept.total_spent).toBe('₹70,000');
-    expect(sept.categories_in_period[0]).toEqual(expect.objectContaining({ category: 'Loan / EMI payment', spent: '₹65,000', entries: '2' }));
+    expect(sept.total_spent).toBe('₹9,000');
+    expect(sept.categories_in_period).toEqual(expect.arrayContaining([expect.objectContaining({ category: 'Loan payment', spent: '₹4,000', entries: '1' })]));
   });
 
-  it('TE3-006 · WhatsApp says the same: one large-spend alert per payment at its full amount (E-10); the digest counts it once', () => {
+  it('TE3-006 · WhatsApp says the same: a loan payment alerts and counts at its interest only (since v10.153.0)', () => {
     const rows: TxnRow[] = LEDGER.filter(t => t.date === '2026-10-05').map(t => ({
       id: t.id, household_id: 'h', created_by: 'alice', type: t.type, amount: t.amount, currency: 'INR', date: t.date,
       category: t.category || null, account_id: t.accountId, to_account_id: t.toAccountId ?? null, debt_id: 'd1',
       extras: { emi_split: t.emiSplit, linkedTxnId: t.linkedTxnId } as never,
     }));
     const large = largeSpendAlerts({ household: HH, members: MEMBERS, thresholds: {}, accountNames: { bank: 'HDFC' }, txns: rows });
-    expect(large).toEqual([{ template: 'large_transaction_alert', householdId: 'h', toProfileId: 'bob', values: ['15,000', 'HDFC'], dedupeKey: 'txn:op3' }]);
+    expect(large).toEqual([]);   // ₹3,500 of interest is under the large-spend threshold; the ₹11,500 principal is saved
     const digest = dailyDigest({ household: HH, today: '2026-10-05', txns: rows, members: MEMBERS, names: {}, memberCount: 2 });
-    expect(digest[0].values.slice(1, 3)).toEqual(['15,000', '1']);
+    expect(digest[0].values.slice(1, 3)).toEqual(['₹3,500', '1']);
   });
 
-  it('TE3-007 · Transactions: "Expense" and "Loan / EMI" list the principal row, and the list total matches', () => {
+  it('TE3-007 · Transactions: "Loan payment" lists the whole payment; "Expense" no longer lists the principal; the list total is the spending', () => {
     const principal = LEDGER.find(t => t.id === 'op3-p')!;
-    expect(matchesType(principal, 'expense')).toBe(true);
+    expect(matchesType(principal, 'expense')).toBe(false);
     expect(matchesType(principal, 'transfer')).toBe(true);
     expect(matchesCategory(principal, 'loan_emi')).toBe(true);
     const shown = LEDGER.filter(t => t.date === '2026-10-05' && matchesCategory(t, 'loan_emi'));
     expect(shown.map(t => t.id)).toEqual(['op3-i', 'op3-p']);
-    expect(listNet(shown, 'INR')).toBe(-15_000);
+    expect(listNet(shown, 'INR')).toBe(-3_500);   // the interest; the principal is saved
     const row = readFileSync(resolve(__dirname, '../../components/transactions/TxnRow.tsx'), 'utf8');
-    expect(row).toMatch(/loanSpend \? 'Loan principal · counted in Loan \/ EMI spending'/);
+    // v10.148.0 (Part B) — the row says "Loan principal"; "Counted in Loan / EMI spending" is its tooltip, so the
+    // meta line no longer truncates on a phone.
+    expect(row).toMatch(/loanSpend \? <span title="Pays down the loan · counted as saved">Loan principal<\/span>/);
   });
 });

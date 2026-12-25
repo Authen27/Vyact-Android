@@ -11,7 +11,7 @@ const PasswordInput = forwardRef<HTMLInputElement, Omit<InputHTMLAttributes<HTML
         <Input ref={ref} {...props} type={shown ? 'text' : 'password'} className={`pr-16 ${className}`} />
         <button type="button" onClick={() => setShown(s => !s)} aria-pressed={shown}
           aria-label={shown ? 'Hide password' : 'Show password'}
-          className="absolute right-1 top-1/2 -translate-y-1/2 min-h-[40px] px-2.5 rounded-r2 text-[12.5px] font-medium hover:bg-bg3"
+          className="absolute right-1 top-1/2 -translate-y-1/2 min-h-[40px] px-2.5 rounded-r2 text-small font-medium hover:bg-bg3"
           style={{ color: 'var(--accent-text)' }}>
           {shown ? 'Hide' : 'Show'}
         </button>

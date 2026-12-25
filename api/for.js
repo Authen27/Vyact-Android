@@ -16,7 +16,7 @@ const LESSON = (slug, fallback) => ({ slug, title: (seoFor(slug) || {}).title ||
 
 export const AUDIENCES = {
   couples: {
-    title: 'Budget App for Couples – Track Expenses Together',   // v10.55.0 #59 keyword map
+    title: 'Budget App for Couples: One Shared Budget | Vyact',   // v10.55.0 #59 keyword map
     description: 'A budget app for couples: one shared budget, separate logins, bills before they’re due, fair splits by income and a debt payoff plan. Free to start.',
     h1: 'The budget app for couples',
     answer: 'A good budget app for couples gives each partner their own login to the same numbers: one shared budget by category, the bills coming up, what each of you spent, and your net worth. Vyact does that, lets you keep personal spending out of the shared totals, and is free to start.',
@@ -44,7 +44,7 @@ export const AUDIENCES = {
     ref: 'for_couples',
   },
   families: {
-    title: 'Family Expense Tracker – See Who Spent What',   // v10.55.0 #59 keyword map
+    title: 'Family Expense Tracker: See Who Spent What | Vyact',   // v10.55.0 #59 keyword map
     description: 'A family budget app for the whole household: everyone logs in, one shared budget, bills on a calendar, split costs and plan big expenses ahead. Free to start.',
     h1: 'The family budget app everyone can use',
     answer: 'A family budget app should let everyone who shares the household’s money use it — each with their own login and the right access — and show one budget, the bills coming up and where the money went. Vyact does that for families of any size, in your own currency, and is free to start.',
@@ -77,7 +77,7 @@ export const AUDIENCES = {
   // Consumer tone, no feature matrix, no knocking the other app.
   'splitwise-users': {
     kicker: 'Splitwise users',
-    title: 'A Splitwise Alternative for Couples & Families',
+    title: 'Splitwise Alternative for Couples and Families | Vyact',
     description: 'Splitwise is great for settling up. When your household wants one budget, shared bills and a picture of where the money goes, here’s how to move to Vyact.',
     h1: 'When settling up isn’t enough: run your household’s money together',
     answer: 'Keep Splitwise for trips and friends. If you share a home — rent, groceries, bills, savings — you probably want more than a running tab of who owes whom. Vyact gives your household one shared budget, the bills that are coming, and cash flow and net worth everyone can see, and you can still split a bill with anyone. Moving takes about fifteen minutes.',
@@ -112,7 +112,7 @@ export const AUDIENCES = {
   // of (or the reverse). Plain cash loans are not a feature — don't claim them.
   'money-owed': {
     kicker: 'Money owed',
-    title: 'Track Money You’re Owed: Who Owes You, and How Much',
+    title: 'Who Owes Me? Track Money Owed to You | Vyact',
     description: 'Paid for dinner, a trip or a bill for someone else? Vyact keeps track of who owes you, who you owe, and settles it — while your budget counts only your share.',
     h1: 'Know who owes you, and how much',
     answer: 'When you pay for something shared — a dinner, a trip, a bill — record who owes you their part. Vyact keeps a running total per person of what you’re owed and what you owe, lets you mark a share paid or settle everything at once, and counts only your own share in your budget. It’s free to start.',
@@ -148,7 +148,7 @@ export const AUDIENCES = {
     title: 'Private Budget App: Your Household’s Money, Your Rules',
     description: 'In Vyact your household decides what is recorded and who sees it. Everyone you invite works from the same numbers, and your data is never sold.',
     h1: 'Your household’s money, private by design',
-    answer: 'In Vyact, your household decides what goes in and who sees it. You add what you choose, invite only the people you share money with, and give each of them the access they need. Nothing has to be connected to your bank to get started, and your data is never sold or used for advertising.',
+    answer: 'In Vyact, your household decides what goes in and who sees it. You add what you choose, invite only the people you share money with, and give each of them the access they need. Your data is never sold or used for advertising.',
     sections: [
       ['You stay in control', [
         '**You decide what’s recorded.** Every entry is one you or someone in your household added, in a few seconds from your phone.',
@@ -204,18 +204,18 @@ export function audiencePage(key) {
 <div class="kicker"><a href="${BASE}/">Vyact</a> · ${a.kicker ? esc(a.kicker) : `For ${esc(key)}`}</div>
 <h1>${esc(a.h1)}</h1>
 <section class="answer" aria-label="Quick answer"><div class="kicker">Quick answer</div><p>${esc(a.answer)}</p></section>
-<p><a class="cta" href="${esc(cta)}" data-cta="hero">Set up your household — free →</a></p>
+<p><a class="cta" href="${esc(cta)}" data-cta="hero">Start free →</a></p>
 ${a.sections.map(([h, items]) => `<h2>${esc(h)}</h2><div class="grid two">${items.map(i => `<div class="item"><div class="d" style="font-size:.95rem;color:hsl(var(--ink-mid))">${inline(i)}</div></div>`).join('')}</div>`).join('\n')}
 <h2>Questions</h2>
-${a.faq.map(([q, ans]) => `<details class="item" style="margin-bottom:10px"><summary class="t" style="cursor:pointer">${esc(q)}</summary><p class="d">${esc(ans)}</p></details>`).join('')}
+<div class="grid faq">${a.faq.map(([q, ans]) => `<details class="item"><summary class="t" style="cursor:pointer">${esc(q)}</summary><p class="d">${esc(ans)}</p></details>`).join('')}</div>
 <h2>Read next</h2>
 <div class="grid two">${a.lessons.map(l => `<a class="item" href="${BASE}/learn/${esc(l.slug)}"><div class="t">${esc(l.title)}</div></a>`).join('')}</div>
-<div class="try"><p>Set up your household in two minutes — free to start.</p><a class="cta" href="${esc(cta)}" data-cta="try">Open Vyact →</a></div>
+<div class="try"><p>Set up your household in two minutes — free to start.</p><a class="cta" href="${esc(cta)}" data-cta="try">Start free →</a></div>
 <p>${others} · <a href="${BASE}/learn">Free money lessons</a> · <a href="${BASE}/">Home</a></p>
 </main>`;
   return page({
     title: a.title, description: a.description, canonical: url, jsonld, body,
-    sticky: { text: 'One budget for the whole household', label: 'Get started', href: signUpUrl(`${a.ref}_sticky`, '/dashboard') },
+    sticky: { text: 'One budget for the whole household', label: 'Start free', href: signUpUrl(`${a.ref}_sticky`, '/dashboard') },
   });
 }
 

@@ -89,3 +89,28 @@ const read = (p) => { if (!existsSync(p)) die(`${p} not found — run cap add/sy
   writeFileSync(wrapper, w);
   console.log(`R5: AGP ${toolchain.agp}, Gradle ${toolchain.gradle}`);
 }
+
+// ── R1 for plugins (0.7): AGP 9 refuses `proguard-android.txt` (it carries -dontoptimize) in ANY module, and a
+// community plugin (@capacitor-community/in-app-review 8.0.0) still names it, so the release failed to configure
+// (run 49840978755). Rewrite it to the -optimize variant in every installed plugin's Gradle file, as for the app.
+{
+  const { readdirSync } = await import('node:fs');
+  const files = [];
+  for (const scope of ['@capacitor', '@capacitor-community', '@capacitor-firebase']) {
+    const dir = `node_modules/${scope}`;
+    if (!existsSync(dir)) continue;
+    for (const name of readdirSync(dir)) {
+      const f = `${dir}/${name}/android/build.gradle`;
+      if (existsSync(f)) files.push(f);
+    }
+  }
+  let fixed = 0;
+  for (const f of files) {
+    const g = readFileSync(f, 'utf8');
+    if (!/proguard-android\.txt/.test(g)) continue;
+    writeFileSync(f, g.replace(/proguard-android\.txt/g, 'proguard-android-optimize.txt'));
+    console.log(`R1: ${f} -> proguard-android-optimize.txt`);
+    fixed++;
+  }
+  console.log(`R1: plugin Gradle files checked: ${files.length}, rewritten: ${fixed}`);
+}

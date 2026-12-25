@@ -99,6 +99,7 @@ interface BudgetRow extends ProvenanceRowCols {
   period?: string | null; period_start?: string | null; period_end?: string | null;
   // v9.1 §4 — strict identity columns.
   scope?: string | null; period_year?: number | null; period_month?: number | null; custom_name?: string | null;
+  set_aside?: number | null;   // v10.153.0
   updated_at: string; deleted_at: string | null;
 }
 
@@ -144,6 +145,7 @@ interface AssetRow extends ProvenanceRowCols {
   liquidity: string; note: string | null; last_updated: string | null;
   valuation_offset?: number | null;   // v10.26.0 (R4)
   valuation_log?: unknown[] | null;   // v10.26.0 (R4)
+  set_aside?: boolean | null;         // v10.155.0 (F1)
   updated_at: string; deleted_at: string | null;
 }
 
@@ -155,6 +157,8 @@ interface AccountRow extends ProvenanceRowCols {
   kind: string; name: string; currency: string;
   is_default: boolean; is_archived: boolean;
   opening_balance?: number | null;            // Money-Model B1.2
+  opening_as_of?: string | null;              // v10.153.0
+  set_aside?: boolean | null;                 // v10.155.0 (F1)
   reconciliation_offset?: number | null;      // v9 D2
   reconciliation_log?: unknown[] | null;      // v9 D2 quiet log
   payment_modes?: string[] | null;            // v10.24.0 (R2)
@@ -284,6 +288,8 @@ const budgetToRow = (b: Partial<Budget>, hid: string): Partial<BudgetRow> => ({
   period_year: b.periodYear ?? null,
   period_month: b.periodMonth ?? null,
   custom_name: null,   // custom budgets removed; always clear the legacy column
+  // v10.153.0 — only when the form set it, so a lagging schema never gets a column it does not have.
+  ...(b.setAside !== undefined ? { set_aside: b.setAside > 0 ? b.setAside : null } : {}),
 });
 const rowToBudget = (r: BudgetRow): Budget => ({
   id: r.id, category: r.category ?? undefined, limit: parseMoneyFromCloud(r.monthly_limit),
@@ -294,6 +300,7 @@ const rowToBudget = (r: BudgetRow): Budget => ({
   scope: (r.scope as Budget['scope']) || undefined,
   periodYear: r.period_year ?? undefined,
   periodMonth: r.period_month ?? undefined,
+  ...(r.set_aside != null ? { setAside: parseMoneyFromCloud(r.set_aside) } : {}),   // v10.153.0
   updated_at: r.updated_at,   // TD-03 phase B — concurrency precondition
   ...rowToProv(r),
 });
@@ -375,7 +382,7 @@ const rowToDebt = (r: DebtRow): Debt => ({
   ...rowToProv(r),
 });
 
-const assetToRow = (a: Partial<Asset>, hid: string): Partial<AssetRow> => ({
+export const assetToRow = (a: Partial<Asset>, hid: string): Partial<AssetRow> => ({
   ...provToRow(a),
   id: a.id, household_id: hid, type: a.type!, name: a.name!,
   value: a.value!, currency: a.currency || 'USD',
@@ -385,6 +392,8 @@ const assetToRow = (a: Partial<Asset>, hid: string): Partial<AssetRow> => ({
   // edit that does not touch the valuation cannot erase it (audit F1 rule).
   ...(a.valuationOffset !== undefined ? { valuation_offset: a.valuationOffset } : {}),
   ...(a.valuationLog !== undefined ? { valuation_log: a.valuationLog as unknown[] } : {}),
+  // v10.155.0 (F1) — nullable three-state (true set aside / false everyday / null never asked); written only when mentioned.
+  ...(a.setAside !== undefined ? { set_aside: a.setAside } : {}),
 });
 const rowToAsset = (r: AssetRow): Asset => ({
   id: r.id, type: r.type, name: r.name,
@@ -395,6 +404,8 @@ const rowToAsset = (r: AssetRow): Asset => ({
   // v10.26.0 (R4) — a column the database did not return stays undefined.
   ...('valuation_offset' in r ? { valuationOffset: r.valuation_offset != null ? parseMoneyFromCloud(r.valuation_offset) : 0 } : {}),
   ...('valuation_log' in r ? { valuationLog: (r.valuation_log ?? []) as Asset['valuationLog'] } : {}),
+  // v10.155.0 (F1) — a column the database did not return stays undefined.
+  ...('set_aside' in r ? { setAside: r.set_aside ?? null } : {}),
   updated_at: r.updated_at,   // TD-03 phase B — concurrency precondition
   ...rowToProv(r),
 });
@@ -444,7 +455,7 @@ function decodeDeltaCursor(cursor: string): [ts: string, id: string] {
  * `JSON.stringify` drops undefined keys, so those columns were never defaulted.
  * Keep it that way for anything financial that gets added here later.
  */
-const accountToRow = (a: Partial<Account>, hid: string): Partial<AccountRow> => {
+export const accountToRow = (a: Partial<Account>, hid: string): Partial<AccountRow> => {
   const row: Partial<AccountRow> = {
     ...provToRow(a),
     id: a.id, household_id: hid,
@@ -456,6 +467,8 @@ const accountToRow = (a: Partial<Account>, hid: string): Partial<AccountRow> => 
     is_archived: a.isArchived ?? false,
   };
   if (a.openingBalance !== undefined) row.opening_balance = a.openingBalance;             // Money-Model B1.2
+  if (a.openingAsOf !== undefined) row.opening_as_of = a.openingAsOf || null;              // v10.153.0
+  if (a.setAside !== undefined) row.set_aside = a.setAside;                                // v10.155.0 (F1)
   if (a.reconciliationOffset !== undefined) row.reconciliation_offset = a.reconciliationOffset;  // v9 D2
   if (a.reconciliationLog !== undefined) row.reconciliation_log = a.reconciliationLog as unknown[];
   // Audit F2 — explicit debt link. Conditional for the same reason as the
@@ -481,6 +494,10 @@ const rowToAccount = (r: AccountRow): Account => ({
   isDefault: r.is_default,
   isArchived: r.is_archived,
   openingBalance: r.opening_balance != null ? parseMoneyFromCloud(r.opening_balance) : 0,
+  // v10.153.0 — only when the database returned it (a lagging schema must not get the column back on a re-save).
+  ...(r.opening_as_of ? { openingAsOf: String(r.opening_as_of).slice(0, 10) } : {}),
+  // v10.155.0 (F1) — only when the database returned it (true / false / null = never asked).
+  ...('set_aside' in r ? { setAside: r.set_aside ?? null } : {}),
   reconciliationOffset: r.reconciliation_offset != null ? parseMoneyFromCloud(r.reconciliation_offset) : 0,
   reconciliationLog: (r.reconciliation_log ?? []) as Account['reconciliationLog'],
   // v10.24.0 (R2) — a column the database did not RETURN stays undefined, never
@@ -630,6 +647,8 @@ export function mapCloudRow(entity: Entity, row: unknown): unknown {
 export interface ProfileRowCols {
   display_name?: string | null; default_currency?: string | null; language?: string | null;
   date_format?: string | null; education_progress?: unknown;
+  /** v10.135.0 (Q7): 'detailed', or null for short. */
+  pip_answer_length?: string | null;
 }
 export interface HouseholdRowCols {
   type?: string | null; base_currency?: string | null; language?: string | null;
@@ -644,12 +663,15 @@ export function profileFromRows(prof: ProfileRowCols, hh: HouseholdRowCols, emai
     name: prof.display_name || '',
     email,
     baseCurrency: hh.base_currency || prof.default_currency || 'USD',
-    language: hh.language || prof.language || 'en',
+    // v10.133.0 (Track Q5; INT-HH-08, owner 20 Oct 2026): the person's own language; until they pick one (null,
+    // since v10.130.0), the household's.
+    language: prof.language || hh.language || 'en',
     household: normalizeHouseholdType(hh.type),
     dateFormat: (prof.date_format as Profile['dateFormat']) || 'us',
     payoffStrategy: (hh.payoff_strategy as Profile['payoffStrategy']) || 'avalanche',
     extraPayment: Number(hh.extra_payment) || 0,
     educationProgress: (prof.education_progress as Profile['educationProgress']) || {},
+    pipAnswerLength: prof.pip_answer_length === 'detailed' ? 'detailed' : 'short',
   };
 }
 
@@ -794,16 +816,23 @@ export class SupabaseAdapter implements DataAdapter {
   // We keep the per-household profile signature for adapter compatibility, but
   // most fields come from the user-level profile and are merged with the
   // household's base_currency.
+  // v10.154.2 — a read that could not happen THROWS; it never answers null ("there is no profile").
+  // Right after a Google sign-in the session can still be settling: getUser() had no user, or a
+  // select failed, and the null that came back read as "no cloud profile" — the store then showed
+  // an empty name while the database still held it. Throwing lets HybridAdapter fall back to the
+  // device's copy and the store read again once the session is ready.
   async getProfile(householdId: string): Promise<Profile | null> {
     const { data: { user } } = await this.sb.auth.getUser();
-    if (!user) return null;
-    const { data: prof } = await this.sb.from('profiles')
-      .select('display_name,default_currency,language,date_format,education_progress')
+    if (!user) throw new Error('getProfile: no signed-in session yet');
+    const { data: prof, error: profErr } = await this.sb.from('profiles')
+      .select('display_name,default_currency,language,date_format,education_progress,pip_answer_length')
       .eq('id', user.id).single();
-    const { data: hh } = await this.sb.from('households')
+    if (profErr) throw profErr;
+    const { data: hh, error: hhErr } = await this.sb.from('households')
       .select('name,type,base_currency,language,payoff_strategy,extra_payment')
       .eq('id', householdId).single();
-    if (!prof || !hh) return null;
+    if (hhErr) throw hhErr;
+    if (!prof || !hh) throw new Error('getProfile: profile or household row not returned');
     return profileFromRows(prof, hh, user.email || '');
   }
   async updateProfile(householdId: string, patch: Partial<Profile>): Promise<Profile> {
@@ -815,6 +844,8 @@ export class SupabaseAdapter implements DataAdapter {
     if (patch.dateFormat  !== undefined) userPatch.date_format = patch.dateFormat;
     if (patch.language    !== undefined) userPatch.language = patch.language;
     if (patch.educationProgress !== undefined) userPatch.education_progress = patch.educationProgress;
+    // v10.135.0 (Q7): short is stored as null, the column's default.
+    if (patch.pipAnswerLength !== undefined) userPatch.pip_answer_length = patch.pipAnswerLength === 'detailed' ? 'detailed' : null;
     if (Object.keys(userPatch).length) {
       // Audit F7: PostgREST failures RESOLVE with { error } — they do not
       // throw. An unchecked call here let the queue treat a rejected profile
@@ -828,7 +859,6 @@ export class SupabaseAdapter implements DataAdapter {
     const hhPatch: Record<string, unknown> = {};
     if (patch.baseCurrency   !== undefined) hhPatch.base_currency = patch.baseCurrency;
     if (patch.household      !== undefined) hhPatch.type = patch.household;
-    if (patch.language       !== undefined) hhPatch.language = patch.language;
     if (patch.payoffStrategy !== undefined) hhPatch.payoff_strategy = patch.payoffStrategy;
     if (patch.extraPayment   !== undefined) hhPatch.extra_payment = patch.extraPayment;
     if (Object.keys(hhPatch).length) {
@@ -836,7 +866,13 @@ export class SupabaseAdapter implements DataAdapter {
       if (error) throw error;
       if (!data || data.length === 0) throw new WriteNotAppliedError('update', 'households', householdId);
     }
-    return (await this.getProfile(householdId))!;
+    // v10.154.2 — the writes above landed; a re-read that fails now must not turn them into a
+    // "failed" write the outbox retries. HybridAdapter ignores this return value.
+    try {
+      const fresh = await this.getProfile(householdId);
+      if (fresh) return fresh;
+    } catch { /* fault-ok: the write is saved; the caller re-reads the profile on its next refresh */ }
+    return patch as Profile;
   }
 
   /** Audit F6 — the outbox stamps every op with its owner's uid so a flush on

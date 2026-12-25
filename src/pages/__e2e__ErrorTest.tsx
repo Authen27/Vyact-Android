@@ -26,8 +26,8 @@ export default function E2EErrorTest(): React.ReactElement {
   }
   return (
     <div className="p-8 text-center">
-      <div className="display-italic text-2xl text-sage mb-2">Recovered</div>
-      <p className="text-ink-mid text-sm">The error boundary reset successfully.</p>
+      <div className="display-italic text-headline text-sage mb-2">Recovered</div>
+      <p className="text-ink-mid text-body">The error boundary reset successfully.</p>
     </div>
   );
 }

@@ -38,21 +38,21 @@ export default function EmptyState({ icon = '✦', title, message, action, hint,
   if (compact) {
     return (
       <div data-testid="empty-state" className={`text-center px-4 py-6 ${className}`}>
-        {title && <div className="font-display font-medium text-[15px] text-ink mb-1">{title}</div>}
-        <p className="text-[13.5px] text-ink-mid leading-relaxed">{message}</p>
+        {title && <div className="font-display font-medium text-lead text-ink mb-1">{title}</div>}
+        <p className="text-body text-ink-mid leading-relaxed">{message}</p>
         {actionNode && <div className="mt-1">{actionNode}</div>}
-        {hint && <p className="text-[12.5px] text-ink-dim mt-1">{hint}</p>}
+        {hint && <p className="text-small text-ink-dim mt-1">{hint}</p>}
       </div>
     );
   }
 
   return (
     <div data-testid="empty-state" className={`flex flex-col items-center text-center gap-2.5 px-5 py-10 ${className}`}>
-      <span aria-hidden className="well w-[52px] h-[52px] !rounded-r3 flex items-center justify-center text-[22px] text-ink-mid">{icon}</span>
-      {title && <div className="font-display font-medium text-[18px] text-ink">{title}</div>}
-      <p className="text-[13.5px] text-ink-mid leading-relaxed max-w-[300px]">{message}</p>
+      <span aria-hidden className="well w-[52px] h-[52px] !rounded-r3 flex items-center justify-center text-headline text-ink-mid">{icon}</span>
+      {title && <div className="font-display font-medium text-title text-ink">{title}</div>}
+      <p className="text-body text-ink-mid leading-relaxed max-w-[300px]">{message}</p>
       {actionNode && <div className="mt-1">{actionNode}</div>}
-      {hint && <p className="text-[12.5px] text-ink-dim">{hint}</p>}
+      {hint && <p className="text-small text-ink-dim">{hint}</p>}
     </div>
   );
 }

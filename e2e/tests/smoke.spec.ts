@@ -56,7 +56,7 @@ test.describe('App shell (unseeded)', () => {
   test('CON-E2E-054 · the landing page itself renders at "/" in local-only mode with a single dashboard CTA', async ({ page }) => {
     await page.goto('/');
     await expect(page).not.toHaveURL(/\/(dashboard|auth)/);
-    await expect(page.getByRole('heading', { name: /understand its money/i })).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1, name: /run your home.s money together/i })).toBeVisible();
     // Multiple "Open Vyact" links exist on the page (hero, final CTA, footer) —
     // the hero one is first in DOM order.
     await page.getByRole('link', { name: 'Open Vyact', exact: true }).first().click();

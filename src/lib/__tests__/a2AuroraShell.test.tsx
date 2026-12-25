@@ -43,14 +43,16 @@ describe('A2 · Aurora 4.0 shell', () => {
     const header = read('components/layout/MobileHeader.tsx');
     expect(header).toMatch(/const plus = pageAction && pageAction\.headerPlus !== false \? pageAction : null;/);
     expect(header).toMatch(/aria-label=\{plus\.label\}/);
-    expect(header).toMatch(/w-\[38px\] h-\[38px\] rounded-full/);
+    // v10.147.0 (UX audit G): the + carries its noun ("+ Budget"), so it is not mistaken for the tab bar's +.
+    expect(header).toMatch(/h-\[38px\] px-3 rounded-full/);
+    expect(header).toMatch(/\{shortAddLabel\(plus\.label\)\}/);
     expect(read('pages/Transactions.tsx')).toMatch(/entity: 'transaction', headerPlus: false/);
     expect(read('pages/Dashboard.tsx')).toMatch(/entity: 'transaction', headerPlus: false/);
-    expect(read('pages/Debts.tsx')).toMatch(/action=\{\{ label: '\+ Add Loan', entity: 'debt'/);
+    expect(read('pages/Debts.tsx')).toMatch(/action=\{\{ label: 'Add loan', icon: true, entity: 'debt'/);   // v10.147.0: icon + sentence case
   });
 
   it('A2-HH4-001 · Households: the header + creates a household on phones', () => {
-    expect(read('pages/Households.tsx')).toMatch(/action=\{\{ label: 'Create Household', icon: true, entity: 'household', onClick: \(\) => setCreateOpen\(true\) \}\}/);
+    expect(read('pages/Households.tsx')).toMatch(/action=\{\{ label: 'Create household', icon: true, entity: 'household', onClick: \(\) => setCreateOpen\(true\) \}\}/);
   });
 
   it('A2-HDR-001 · no household chip in either header; the avatar carries a badge and its menu the switcher', () => {
@@ -78,7 +80,7 @@ describe('A2 · Aurora 4.0 shell', () => {
 
   it('A2-FIT3-001 · Pip: the heading hides on phones and the toolbar stays in one row', () => {
     const chat = read('pages/Chat.tsx');
-    expect(chat).toMatch(/<PageHead\s+title=\{<span className="flex items-center gap-2\.5"><MessageCircle className="text-coral" \/> Pip<\/span>\}/);
+    expect(chat).toMatch(/<PageHead\s+title=\{<span className="flex items-center gap-2\.5"><Pip size=\{28\} \/> Pip<\/span>\}/);
     expect(chat).toMatch(/aside=\{toolbar\}/);
   });
 

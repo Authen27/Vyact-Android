@@ -7,7 +7,7 @@ import PasswordInput from '../../components/ui/PasswordInput';
 import { signIn, signInMagicLink } from '../../lib/auth';
 import GoogleButton from '../../components/auth/GoogleButton';
 import { useStore } from '../../store';
-import { Pip } from '../../components/layout/Brand';
+import VyactMark from '../../components/layout/VyactMark';
 import { postAuthPath } from '../../lib/postAuth';
 
 // W0 (audit 2026-10-04, FE-PLT-01) — this page used its own helper that returned `next`
@@ -54,7 +54,7 @@ export default function SignIn() {
           <p className="text-ink-mid mb-4">
             We sent a sign-in link to <strong className="text-ink">{email}</strong>. Click it to continue.
           </p>
-          <button onClick={() => setMagicSent(false)} className="text-coral hover:underline text-sm">
+          <button onClick={() => setMagicSent(false)} className="text-coral hover:underline text-body">
             Use a different email
           </button>
         </div>
@@ -70,7 +70,7 @@ export default function SignIn() {
 
       <div className="my-4 flex items-center gap-3">
         <div className="flex-1 h-px bg-line" />
-        <span className="text-[12px] text-ink-dim">or sign in with email</span>
+        <span className="text-meta text-ink-dim">or sign in with email</span>
         <div className="flex-1 h-px bg-line" />
       </div>
 
@@ -83,12 +83,12 @@ export default function SignIn() {
           <div className="ui-field mb-3.5">
             <div className="flex items-baseline justify-between gap-3 mb-1.5">
               <label htmlFor="signin-password" className="ui-label">Password</label>
-              <Link to="/auth/reset-password" className="text-[12.5px] font-medium text-coral hover:underline">Forgot?</Link>
+              <Link to="/auth/reset-password" className="text-small font-medium text-coral hover:underline">Forgot?</Link>
             </div>
             <PasswordInput id="signin-password" autoComplete="current-password" value={password} onChange={e => setPassword(e.target.value)} required placeholder="••••••••" />
           </div>
         )}
-        {error && <div role="alert" className="text-terra text-[0.84rem] mb-3">{error}</div>}
+        {error && <div role="alert" className="text-terra text-body mb-3">{error}</div>}
         <Button full type="submit" disabled={submitting}>
           {submitting ? 'Signing in…' : mode === 'password' ? <><LogIn size={14} /> Sign in</> : <><Mail size={14} /> Send magic link</>}
         </Button>
@@ -101,7 +101,7 @@ export default function SignIn() {
         {mode === 'password' ? <><Mail size={14} /> Email me a sign-in link instead</> : <><LogIn size={14} /> Sign in with password instead</>}
       </Button>
 
-      <div className="mt-5 pt-4 border-t border-line text-center text-sm text-ink-mid">
+      <div className="mt-5 pt-4 border-t border-line text-center text-body text-ink-mid">
         New here? <Link to={params.get('next') ? `/auth/sign-up?next=${encodeURIComponent(params.get('next')!)}` : '/auth/sign-up'} className="text-coral font-medium hover:underline">Create an account</Link>
       </div>
     </AuthShell>
@@ -109,25 +109,25 @@ export default function SignIn() {
 }
 
 // Board E — auth-card: a single glass card on the aurora ambient background,
-// pip up top, whisper inputs. Shared by every auth screen.
+// the Vyact mark up top, whisper inputs. Shared by every auth screen.
 export function AuthShell({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <div className="ui-pilot min-h-screen flex items-center justify-center px-4 py-10">
       <div className="w-full max-w-[380px]">
         <Link to="/" className="flex flex-col items-center gap-2 text-center mb-7">
-          <Pip size={40} />
+          <VyactMark size={48} motion="grow" className="text-ink" />
           <div>
-            <div className="display-italic text-2xl text-ink leading-none">Vy<span style={{ color: 'var(--accent)' }}>act</span></div>
-            <div className="text-[12px] text-ink-dim mt-1.5">Family budget app</div>
+            <div className="display-italic text-headline text-ink leading-none">Vy<span style={{ color: 'var(--accent)' }}>act</span></div>
+            <div className="text-meta text-ink-dim mt-1.5">Family budget app</div>
           </div>
         </Link>
         <div className="rounded-r3 sm:rounded-r4 p-6 sm:p-7" data-testid="auth-card" style={{ background: 'var(--glass-strong)', backdropFilter: 'var(--blur)', WebkitBackdropFilter: 'var(--blur)', border: '1px solid var(--glass-line)', boxShadow: 'var(--cast-3)' }}>
-          <h1 className="display-italic text-2xl text-ink mb-5 text-center">{title}</h1>
+          <h1 className="display-italic text-headline text-ink mb-5 text-center">{title}</h1>
           {children}
         </div>
         {/* v10.49.0 (#10) — the public library needs no account. A plain <a>: /learn is
             server-rendered, not an app route. */}
-        <p className="text-center text-[0.84rem] text-ink-dim mt-5">
+        <p className="text-center text-body text-ink-dim mt-5">
           Not ready to sign up? <a href="/learn" className="text-coral font-medium hover:underline">Browse free money lessons →</a>
         </p>
       </div>

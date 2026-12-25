@@ -46,7 +46,7 @@ export function mergePersonalInsights(feed: FeedCard[], recommendations: Recomme
     if (aliases.has(key)) continue;
     const item: PersonalInsight = {
       id: key, issue, period, title: rec.title, body: rec.body,
-      basis: [rec.basis ?? 'Rule applied to recorded household activity and terms. Check the underlying records before acting.'],
+      basis: [rec.basis ?? "Based on what you've recorded. Check the details before you act."],
       evidence: [], action: rec.action && safeRoute(rec.action.route) ? rec.action : undefined,
       severity: rec.severity, priority: rec.priority, tone: rec.severity === 'info' ? 'neutral' : 'constructive',
       estimated: false, forecast: false, emoji: rec.domain === 'debt' ? '💳' : rec.domain === 'investments' ? '📈' : '📊',

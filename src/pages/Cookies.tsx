@@ -5,9 +5,9 @@ import { POLICY_VERSION } from './Privacy';
 
 function Section({ id, title, children }: { id?: string; title: string; children: React.ReactNode }) {
   return (
-    <section id={id} className="bg-bg3 border border-line rounded-lg p-5 md:p-6 scroll-mt-20">
-      <h2 className="text-xl font-semibold text-ink mb-3">{title}</h2>
-      <div className="space-y-3 text-[0.95rem] leading-7 text-ink-mid">{children}</div>
+    <section id={id} className="bg-bg3 border border-line rounded-r3 p-5 md:p-6 scroll-mt-20">
+      <h2 className="text-title font-semibold text-ink mb-3">{title}</h2>
+      <div className="space-y-3 text-lead leading-7 text-ink-mid">{children}</div>
     </section>
   );
 }
@@ -17,6 +17,8 @@ const COOKIE_TABLE: { category: string; purpose: string; examples: string; reten
   { category: 'Preferences', purpose: 'Remember theme, language, currency, and layout choices, and your analytics choice', examples: 'theme, locale, number-system preference, vt_analytics_consent', retention: 'Until changed or storage cleared', optional: true },
   { category: 'Functional / cache', purpose: 'Offline-friendly local cache of household data for fast reloads', examples: 'LocalStorageAdapter cache, onboarding state cache', retention: 'Until sign-out or manual clear', optional: false },
   { category: 'Analytics', purpose: 'Count which pages and features are used, in aggregate, to improve Vyact. Never the money you record.', examples: 'Google Analytics (_ga, _ga_<id>), only after you allow it on the web; in the Vyact Android app, part of the app\'s permissions', retention: 'Up to 2 years (the cookies\' lifetime), or until you turn analytics off', optional: true },
+  // v10.152.0 — the landing A/B test (middleware.js). Set only while a comparison runs; never for crawlers.
+  { category: 'Home page version', purpose: 'While we compare two versions of the home page, keep you on the same one. A random ID, not used for ads or tracking across sites; whether a visit is counted still follows your analytics choice.', examples: 'vy_aid (a random ID), vy_lv (which version), vy_exp (which comparison)', retention: 'vy_aid up to 1 year; the others up to 90 days', optional: false },
 ];
 
 export default function Cookies() {
@@ -27,11 +29,11 @@ export default function Cookies() {
       <div className="flex justify-between items-start gap-4 flex-wrap">
         <div>
           <h1 className="display-italic text-4xl text-ink mb-1.5">Cookie Policy</h1>
-          <p className="font-mono text-[0.6rem] tracking-[0.14em] uppercase text-ink-dim">
+          <p className="font-mono text-caption tracking-[0.14em] uppercase text-ink-dim">
             Version {POLICY_VERSION} · Effective on account sign-up
           </p>
         </div>
-        <Link to="/settings" className="text-[0.8rem] text-coral hover:underline font-medium">
+        <Link to="/settings" className="text-small text-coral hover:underline font-medium">
           Back to settings
         </Link>
       </div>
@@ -49,7 +51,7 @@ export default function Cookies() {
 
       <Section title="2. Categories of storage we use" id="categories">
         <div className="overflow-x-auto">
-          <table className="w-full text-[0.85rem] border-collapse">
+          <table className="w-full text-body border-collapse">
             <thead>
               <tr className="text-left border-b border-line">
                 <th className="py-2 pr-3 font-semibold text-ink">Category</th>

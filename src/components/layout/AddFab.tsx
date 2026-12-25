@@ -21,7 +21,8 @@ export default function AddFab() {
   const openAddDebt   = useStore(s => s.openAddDebt);
   const openAddAsset  = useStore(s => s.openAddAsset);
   const openAddSplit  = useStore(s => s.openAddSplit);
-  const pageEntity = usePageAction()?.entity;
+  const pageAction = usePageAction();
+  const pageEntity = pageAction?.entity;
 
   const dir = useScrollDirection();
   const [open, setOpen] = useState(false);
@@ -48,6 +49,9 @@ export default function AddFab() {
 
   // (After the hooks so they run unconditionally — rules-of-hooks.)
   if (location.pathname.startsWith('/auth/') || location.pathname.startsWith('/onboarding')) return null;
+  // v10.148.0 (design audit L3) — one + per screen: a page with its own add button (in its header) has no
+  // floating + beside it; the floating + stays on pages that have none (Reports, Insights, Settings…).
+  if (pageAction) return null;
 
   const pick = (fn: () => void) => { setOpen(false); fn(); };
   const items: { entity: AddEntity; label: string; icon: ReactNode; run: () => void }[] = [
@@ -73,7 +77,7 @@ export default function AddFab() {
               type="button"
               role="menuitem"
               onClick={() => pick(item.run)}
-              className="tile flex items-center gap-2 !rounded-full min-h-[44px] pl-3.5 pr-4 text-[0.875rem] text-ink hover:-translate-y-0.5 transition-transform"
+              className="tile flex items-center gap-2 !rounded-full min-h-[44px] pl-3.5 pr-4 text-body text-ink hover:-translate-y-0.5 transition-transform"
             >
               <span style={{ color: 'var(--accent-text)' }}>{item.icon}</span>
               <span className="font-medium">{item.label}</span>
@@ -91,7 +95,7 @@ export default function AddFab() {
         onClick={() => setOpen(o => !o)}
         className={`w-14 h-14 rounded-full bg-coral text-[color:var(--accent-ink)] shadow-2 flex items-center justify-center hover:scale-105 active:scale-95 transition-all duration-300 focus:outline-none focus-visible:ring-2 focus-visible:ring-coral focus-visible:ring-offset-2 ${hidden ? 'translate-y-[120%] opacity-0 pointer-events-none' : 'translate-y-0 opacity-100'}`}
       >
-        {open ? <X size={22} /> : <Plus size={22} strokeWidth={2.4} />}
+        {open ? <X size={22} /> : <Plus className="icon-strong" size={22} />}
       </button>
     </div>
   );

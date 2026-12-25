@@ -18,6 +18,19 @@ export function keptThisMonthPct(monthIncome: number, monthExpense: number): num
   return ((monthIncome - monthExpense) / monthIncome) * 100;
 }
 
+/**
+ * v10.153.0 (owner decision 19 Dec 2026) — THE savings rate, everywhere (Dashboard, Net Worth, Reports, Insights,
+ * Pip): (income − spending) ÷ income, so far this month, whole percent. Spending is the reportable expense rows:
+ * investments and loan principal are not spending, so they count as saved; loan interest is spending. 0 with no
+ * income (screens that can say "—" use keptThisMonthPct).
+ */
+export function savingsRatePct(monthIncome: number, monthSpending: number): number {
+  const pct = keptThisMonthPct(monthIncome, monthSpending);
+  return pct == null ? 0 : Math.round(pct);
+}
+/** The basis line every savings-rate figure carries. */
+export const SAVINGS_RATE_BASIS = 'So far this month · investments count as saved';
+
 /** A ratio for display: "—" when it cannot be stated. */
 export function pctLabel(pct: number | null, digits: number): string {
   return pct == null ? '—' : `${pct.toFixed(digits)}%`;

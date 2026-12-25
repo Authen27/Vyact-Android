@@ -49,6 +49,18 @@ describe('funnel events', () => {
     expect(gtag.mock.calls.filter(c => c[1] === 'sign_up')).toHaveLength(1);
   });
 
+  it('CON-UNIT-FUN-010 · the sign-up source keeps the ref, the first utm tags and an outside referrer; the first touch wins and own-site referrers are ignored', async () => {
+    browser();
+    const a = await import('../analytics');
+    a.rememberFirstTouch('?utm_source=google&utm_medium=cpc&utm_campaign=couples', 'https://www.google.com/', 'vyact.app');
+    a.rememberFirstTouch('?utm_source=meta', 'https://instagram.com/', 'vyact.app');   // later visit: first touch stays
+    a.rememberSignupRef('for_couples');
+    expect(a.readSignupSource()).toEqual({ ref: 'for_couples', utm_source: 'google', utm_medium: 'cpc', utm_campaign: 'couples', referrer: 'www.google.com' });
+    a.clearFirstTouch();
+    a.rememberFirstTouch('', 'https://vyact.app/learn', 'vyact.app');                      // own site: nothing kept
+    expect(a.readSignupSource()).toEqual({ ref: 'for_couples' });
+  });
+
   it('CON-UNIT-FUN-003 · an email user who verifies hours later still counts, with household_created; the account flag and the 24 h window hold', async () => {
     const gtag = browser();
     const a = await import('../analytics');

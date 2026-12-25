@@ -91,8 +91,8 @@ test('HELP-FC-001 - current task screens provide reproducible fictional guide im
   await txnModal.cancel();
 
   await page.goto('/splits');
-  await page.getByRole('button', { name: '+ Add Split', exact: true }).first().click();
-  const split = page.getByRole('main', { name: 'Add Split', exact: true });
+  await page.getByRole('button', { name: 'Add split', exact: true }).first().click();
+  const split = page.getByRole('main', { name: 'Add split', exact: true });
   await split.getByRole('textbox', { name: 'Amount', exact: true }).fill('84');
   await split.getByRole('textbox', { name: 'Description', exact: true }).fill('Dinner with friends');
   await split.getByRole('combobox', { name: 'Paid with', exact: true }).selectOption('cash');
@@ -109,8 +109,8 @@ test('HELP-FC-001 - current task screens provide reproducible fictional guide im
   await reconcile.getByRole('button', { name: 'Not now', exact: true }).click();
 
   await page.goto('/networth');
-  await page.getByRole('button', { name: /Add Asset/ }).first().click();
-  const asset = page.getByRole('main', { name: 'Add Asset', exact: true });
+  await page.getByRole('button', { name: /Add asset/i }).first().click();
+  const asset = page.getByRole('main', { name: 'Add asset', exact: true });
   await expect(asset.getByRole('textbox', { name: 'Name', exact: true })).toBeFocused();
   await asset.getByRole('combobox', { name: 'Type', exact: true }).selectOption('investment');
   await asset.getByRole('textbox', { name: 'Name', exact: true }).fill('Index fund');
@@ -119,24 +119,25 @@ test('HELP-FC-001 - current task screens provide reproducible fictional guide im
   await asset.getByRole('button', { name: 'Close', exact: true }).click();
 
   await page.goto('/debts');
-  await page.getByRole('button', { name: '+ Add Loan', exact: true }).click();
-  const debt = page.getByRole('main', { name: 'Add Loan', exact: true });
+  await page.getByRole('button', { name: 'Add loan', exact: true }).click();
+  const debt = page.getByRole('main', { name: 'Add a loan or money owed', exact: true });
   await expect(debt.getByRole('textbox', { name: 'Name', exact: true })).toBeFocused();
   await debt.getByRole('combobox', { name: 'Type', exact: true }).selectOption('auto_loan');
   await debt.getByRole('textbox', { name: 'Name', exact: true }).fill('Car loan');
-  await debt.getByRole('spinbutton', { name: 'Still owed', exact: true }).fill('6000');
+  await debt.getByRole('spinbutton', { name: /^Still owed/ }).fill('6000');
   await debt.getByRole('spinbutton', { name: 'Interest rate', exact: true }).fill('6');
-  await debt.getByRole('spinbutton', { name: 'EMI', exact: true }).fill('250');
+  await debt.getByRole('spinbutton', { name: /^(EMI|Monthly payment)/ }).fill('250');
   await capture('debt', debt);
   await debt.getByRole('button', { name: 'Close', exact: true }).click();
 
   await page.goto('/recurring');
-  await page.getByRole('button', { name: '+ Add Schedule', exact: true }).click();
-  const recurring = page.getByRole('dialog', { name: 'Add Recurring Schedule', exact: true });
+  await page.getByRole('button', { name: 'Add schedule', exact: true }).click();
+  const recurring = page.getByRole('dialog', { name: 'Add schedule', exact: true });
   await expect(recurring.getByRole('textbox', { name: 'Amount', exact: true })).toBeVisible();
   await recurring.getByRole('textbox', { name: 'Amount', exact: true }).fill('1200');
   await recurring.getByRole('textbox', { name: 'Description', exact: true }).fill('Monthly rent');
   await recurring.getByRole('combobox', { name: 'Pay from', exact: true }).selectOption({ label: 'Everyday account' });
+  await recurring.getByRole('combobox', { name: 'Category', exact: true }).selectOption('rent_mortgage');
   await expect(recurring.getByText(/Pick an account/)).toHaveCount(0);
   await recurring.getByRole('radio', { name: 'Ask me first', exact: true }).check();   // Aurora 4.0 RE2
   await expect(recurring.getByTestId('schedule-summary')).toContainText('asks you first');
@@ -161,9 +162,11 @@ test('HELP-FC-002 - search, task links and support fields work on desktop and mo
       if (width === 1440) {
         expect(await page.getByRole('heading', { name: 'Help & Guide', exact: true }).evaluate(typeOf)).toBe(householdsTitle);
       }
-      // No caption and no "Contact support" link under the title (owner, 4 Oct).
+      // No caption and no "Contact support" link under the title (owner, 4 Oct). v10.148.0: the desktop section
+      // list beside the page names every section, Contact support included; that list is navigation, not a link
+      // under the title, so it is left out of this check.
       await expect(page.getByText('Get your first entry right', { exact: false })).toHaveCount(0);
-      await expect(page.getByRole('link', { name: 'Contact support' })).toHaveCount(0);
+      await expect(page.locator('a:not(nav a)').filter({ hasText: 'Contact support' })).toHaveCount(0);
       const titleFont = await page.getByRole('heading', { name: 'Help & Guide', exact: true }).evaluate(el => getComputedStyle(el).fontFamily);
       await expect(page.getByRole('heading', { name: 'Your next step', exact: true })).toHaveCSS('font-family', titleFont);
       await expect(page.locator('summary')).toHaveCount(HELP_TOPICS.length);

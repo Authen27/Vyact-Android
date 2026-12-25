@@ -32,7 +32,11 @@ if (!SUPABASE_URL || !ANON_KEY) fail('.env.production has no VITE_SUPABASE_URL /
 // 1 — find the WebView's DevTools socket and forward it
 const sockets = [...adb('shell', 'cat', '/proc/net/unix').matchAll(/@(webview_devtools_remote_\d+)/g)].map(m => m[1]);
 if (!sockets.length) fail('no WebView DevTools socket — is the debug app running?');
-adb('forward', 'tcp:9222', `localabstract:${sockets[sockets.length - 1]}`);
+// Another app's WebView can be open too (the Android 15 image has one): take the socket of the app's own process.
+const pid = adb('shell', 'pidof', 'com.vyact.app').trim().split(/\s+/)[0];
+const own = sockets.find(s => s === `webview_devtools_remote_${pid}`);
+if (!own) fail(`the app (pid ${pid || 'not running'}) has no DevTools socket among: ${sockets.join(', ')}`);
+adb('forward', 'tcp:9222', `localabstract:${own}`);
 
 // 2 — pick the app's page
 const pages = await (await fetch('http://127.0.0.1:9222/json')).json();

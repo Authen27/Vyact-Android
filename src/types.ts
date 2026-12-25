@@ -55,6 +55,8 @@ export interface SplitParticipant {
   email?: string;
   /** FK to the created `shared_splits.id`, once synced. */
   sharedSplitId?: string;
+  /** v10.134.0 (Q6): on a full-debit split, the account this person's repayment came back into (lib/splitMoney.ts). */
+  paidInto?: string;
 }
 
 export interface SplitInfo {
@@ -63,6 +65,9 @@ export interface SplitInfo {
   yourShare: number;
   paidBy: 'me' | 'external';
   participants: SplitParticipant[];
+  /** v10.134.0 (Q6; FE-MNY-08): the paying account carries the full bill and the others' unpaid shares are Owed to
+   *  you. Set by the Split form on a NEW split you paid; splits made before keep their share-only debit. */
+  fullDebit?: boolean;
 }
 
 // v10.14 — email-based cross-household split sharing (supabase/migrations/
@@ -216,6 +221,9 @@ export interface Budget extends WithProvenance {
   periodEnd?: string;
   /** v6.4.19 — TD-03 optimistic-concurrency precondition. */
   updated_at?: string;
+  /** v10.153.0 — the "Set aside this month" target (saving or investing). Outside the spending total, the verdict and
+   *  the daily allowance. Absent: no target. */
+  setAside?: number;
 }
 
 /** v9.1 §4 — a per-category sub-limit within a Budget. Cloud-synced child row. */
@@ -295,6 +303,8 @@ export interface Asset extends WithProvenance {
   value: number;
   currency: string;
   liquidity: Liquidity;
+  /** v10.155.0 (F1) — money set aside (liquid assets only); same three states as Account.setAside. */
+  setAside?: boolean | null;
   note?: string;
   lastUpdated?: string;
   /** v10.26.0 (R4) — investment assets fold like accounts. `value` is the
@@ -340,6 +350,12 @@ export interface Account extends WithProvenance {
    *  Current balance = openingBalance + credits − debits + reconciliationOffset.
    *  Provenance-tagged `estimated` until reconciled. Defaults to 0. */
   openingBalance?: number;
+  /** v10.153.0 (owner decision 19 Dec 2026) — the day the opening balance is true on (YYYY-MM-DD). Entries dated
+   *  before it are history and never change the balance. Absent on accounts made before v10.153.0 (all entries count). */
+  openingAsOf?: string;
+  /** v10.155.0 (F1) — money set aside (bank accounts only). true = set aside: kept out of Spendable now, still counted in
+   *  net worth and months covered. false = everyday. null/absent = never asked (counts as everyday). */
+  setAside?: boolean | null;
   /** v9 D2 — the "forgiveness" term: drift between computed and user-stated
    *  balance, absorbed here (NOT as a transaction). Feeds net worth/balances;
    *  NEVER read by spend/income aggregators. Investment value updates use the
@@ -441,6 +457,9 @@ export interface Profile {
    *  progress: completed-at / dismissed-at per topic id. App caps at 50
    *  keys (Risk S-3) before pruning oldest by completed_at. */
   educationProgress?: EducationProgress;
+  /** v10.135.0 (Track Q7) — how long Pip's answers are for this person (profiles.pip_answer_length). Short
+   *  unless set. */
+  pipAnswerLength?: 'short' | 'detailed';
 }
 
 /** Per-topic education state. Topic ids are app-defined strings such as
@@ -561,6 +580,9 @@ export interface NotificationPrefs {
    *  notifications show their amounts and names. Off: a private line per type (`lockScreenText`).
    *  Absent (prefs saved before v10.126.0) means on. */
   lockScreenDetails?: boolean;
+  /** v10.135.0 (Track Q7; owner, 20 Oct 2026) — this device's lock screen also gets Pip's nudges (P2). Off unless
+   *  turned on; they always wait in the bell. */
+  pipNudges?: boolean;
 }
 
 /** How a part-payment was applied. 'apply_advance' survives only on legacy payment-log entries (W4f retired it). */

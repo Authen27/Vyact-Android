@@ -281,3 +281,15 @@ export async function hasPendingEntity(ownerUid: string, householdId: string, en
   return (await getDriver().getAll()).some(row => row.ownerUid === ownerUid && row.householdId === householdId
     && row.entity === entity && row.opId !== exceptOpId);
 }
+
+/**
+ * v10.154.2 — the profile changes still queued for this household, merged oldest first. A cloud read
+ * of the profile may predate them; HybridAdapter lays this over it so a saved name never reverts.
+ */
+export async function pendingProfilePatch(ownerUid: string | null, householdId: string): Promise<Record<string, unknown> | null> {
+  const rows = (await getDriver().getAll())
+    .filter(row => row.op === 'updateProfile' && row.householdId === householdId && row.ownerUid === ownerUid)
+    .sort((left, right) => left.seq - right.seq);
+  if (!rows.length) return null;
+  return rows.reduce<Record<string, unknown>>((acc, row) => ({ ...acc, ...(row.payload as Record<string, unknown>) }), {});
+}

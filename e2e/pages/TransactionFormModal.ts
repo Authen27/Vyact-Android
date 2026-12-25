@@ -77,7 +77,7 @@ export class TransactionFormModal {
     this.descriptionInput = this.dialog.getByLabel('Description');
     this.dateInput = this.dialog.getByLabel('Pick a date');
     this.noteInput = this.dialog.getByLabel('Note');
-    this.excludedCheckbox = this.dialog.getByLabel(/Exclude from (household )?totals/)   // W0 (FE-PUB-01): was "🔒 Private — exclude from totals";
+    this.excludedCheckbox = this.dialog.getByLabel(/Leave out of household totals|Exclude from (household )?totals/)   // W0 (FE-PUB-01): was "🔒 Private — exclude from totals";
     this.splitToggle = this.dialog.getByLabel(/Split this bill with others|Share this income with others/);
     this.allDetailsToggle = this.dialog.getByTestId('txn-all-details');
     // The primary button is `Save ${form.type}` / `Update ${form.type}` — e.g.
@@ -86,10 +86,12 @@ export class TransactionFormModal {
     // out its 30s timeout on every create/edit test. The type alternation is
     // spelled out rather than using a wildcard so this cannot accidentally
     // match the "Save & add another" cap link beneath it.
+    // v10.148.0 (design audit H2/M5) — the shared footer: "Add expense" (etc.) on a new entry, "Save changes"
+    // on an edit, with "Add & start another" beside a new one.
     this.submitButton = this.dialog.getByRole('button', {
-      name: /^((Save|Update) (transaction|expense|income|transfer|investment)|Saving…)$/i,
+      name: /^(Add (transaction|expense|income|transfer|investment)|Save changes|Saving…)$/i,
     });
-    this.addAnotherButton = this.dialog.getByRole('button', { name: 'Save & add another' });
+    this.addAnotherButton = this.dialog.getByRole('button', { name: 'Add & start another' });
     this.deleteLink = this.dialog.getByRole('button', { name: /^Delete$/ });
   }
 

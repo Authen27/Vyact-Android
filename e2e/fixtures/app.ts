@@ -89,7 +89,7 @@ export { expect, type Page };
 /**
  * Settings keeps each group in a collapsed row (Board redesign): open the row before using
  * its controls. `label` is matched against the row button's accessible name, e.g.
- * 'Sync & backup', 'Debt preferences'.
+ * 'Backup & export', 'Debt preferences'.
  */
 export async function openSettingsRow(page: Page, label: string): Promise<void> {
   const row = page.getByRole('button', { name: new RegExp(label.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')) }).first();

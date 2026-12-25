@@ -84,6 +84,10 @@ export const createCloudAuthSlice: StateCreator<Store, [], [], CloudAuthSlice> =
       } else {
         get().init();
       }
+    } else if (wasSignedIn && isSignedIn) {
+      // v10.154.2 — the same user's session settled or refreshed (SIGNED_IN / TOKEN_REFRESHED): if the
+      // last load found no profile because the session was not ready, read it now.
+      void get().reloadProfileIfPending();
     } else if (wasSignedIn && !isSignedIn) {
       // v6.4: Stash the last cloud household id BEFORE clearing state, so
       // the next sign-in can land back on it (its cache is still in

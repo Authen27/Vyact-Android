@@ -28,7 +28,7 @@ export interface ConfirmInput {
   optional?: boolean;
   /** Type-to-confirm: the action is enabled only when the value equals this (CF15). */
   mustEqual?: string;
-  /** A 6-digit numeric code (CF17). */
+  /** A numeric code from an email (CF17): 6–10 digits. Supabase sends 8 today; the length is a project setting. */
   code?: boolean;
   maxLength?: number;
 }
@@ -102,7 +102,7 @@ export async function confirmSheet(request: ConfirmRequest): Promise<boolean> {
 export function inputAccepts(input: ConfirmInput | undefined, value: string): boolean {
   if (!input) return true;
   const v = value.trim();
-  if (input.code) return /^\d{6}$/.test(v);
+  if (input.code) return /^\d{6,10}$/.test(v);
   if (input.mustEqual !== undefined) return v === input.mustEqual.trim();
   return input.optional ? true : v.length > 0;
 }

@@ -60,6 +60,9 @@ describe('every template, on every layer', () => {
   it('CON-UNIT-WA-V-005 · every marketing template tells the reader how to stop it', () => {
     const noStop = all.filter((t) => t.category === 'marketing' && !/STOP /.test(t.footer ?? '')).map((t) => t.name);
     // weekly_summary is Utility in Meta since the 4 Oct reconciliation (it still needs marketing consent).
-    expect(noStop).toEqual([]);
+    // v10.142.0 (owner, 22 Nov 2026): Meta reclassified these two edits as Marketing; the owner chose not to send
+    // them back to review for a footer. They go only to marketing opt-ins, and STOP BUDGETS / STOP RECURRING
+    // still work. No other Marketing template may join this list.
+    expect(noStop).toEqual(['budget_threshold_alert', 'recurring_auto_logged']);
   });
 });

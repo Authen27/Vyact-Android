@@ -1,13 +1,13 @@
 import { useStore } from '../store';
-import { useMemo, type CSSProperties, type ReactNode } from 'react';
-import { Pencil, Trash2 } from 'lucide-react';
+import { useMemo } from 'react';
+import { Pencil, Trash2, Home } from 'lucide-react';
 import { useTranslation } from '../hooks';
 import { Panel } from '../components/ui/Card';
 import { fmt, fmtNet, nowMonthKey } from '../lib/format';
 import Money from '../components/ui/Money';
 import { monthlyData } from '../lib/calculations';
-import { keptThisMonthPct, pctLabel } from '../lib/ratios';
-import { computeNetWorth, cardDues } from '../lib/netWorth';
+import { keptThisMonthPct, SAVINGS_RATE_BASIS } from '../lib/ratios';
+import { computeNetWorth, cardDues, borrowingToAssetsPct, cashAvailableView } from '../lib/netWorth';
 import { liabilityList as liabilityRowsOwed, liabilityRowLabel } from '../lib/liabilityList';
 // v10.38.1 — the one spend baseline, shared with Ask Vyact so the two screens
 // cannot quote different months of cover for the same household.
@@ -24,6 +24,7 @@ import PageHead from '../components/ui/PageHead';
 import EmptyState from '../components/ui/EmptyState';
 import { confirmSheet } from '../lib/confirmSheet';
 import { deleteAssetRequest } from '../lib/confirmCopy';
+import { METRIC, pctWhole } from '../lib/glossary';
 
 const KIND_ICON: Record<AccountKind, string> = {
   bank: '🏦', cash: '💵', credit_card: '💳', investment: '📈', loan: '🏛️',
@@ -75,6 +76,8 @@ export default function NetWorth() {
   // v10.39.1 (P19) — the card bill is paid from `la`, so what is FREE is less by it.
   // Same helper as the assistant's facts: one figure, whichever screen asks.
   const dues = cardDues(projection);
+  // v10.155.0 (F1) — Cash available is the everyday figure; the cushion tone below still reads the total.
+  const cash = cashAvailableView(projection, dues);
   const { income, expense } = monthlyData(transactions, nowMonthKey(), c, rates);
 
   // v10.38.1 — ONE cover figure, on the SAME baseline as everywhere else.
@@ -97,14 +100,17 @@ export default function NetWorth() {
     () => spendBasis(transactions, c, rates),
     [transactions, c, rates],
   );
-  const typicalMonthly   = basis.averageMonthly;
+  // v10.153.0 (owner decision 19 Dec 2026): months covered divides by spending + full loan payments, and a first
+  // month shows it too, with the days it rests on.
+  const typicalMonthly   = basis.averageCommitted;
   const monthsOfCover    = coverMonths(la, typicalMonthly) ?? 0;
-  const debtToAsset      = ta > 0 ? tl / ta * 100 : 0;
+  // v10.153.0 (owner decision 19 Dec 2026): borrowing only; this month's card bills are shown apart.
+  const debtToAsset      = borrowingToAssetsPct(ta, tl, dues);
   // W6 (audit FE-UIC-07): with no income yet this month it said "−499,900%"; now it says "—".
   const savingsRatio     = keptThisMonthPct(income, expense);
   const coverBasisLabel  = basis.partialMonthOnly
-    ? 'At your spending so far this month'
-    : `At your usual spending of ${fmt(Math.round(typicalMonthly), c)} a month (${baselineLabel(basis.baselineMonths)})`;
+    ? `Based on ${basis.dataDays} ${basis.dataDays === 1 ? 'day' : 'days'} of entries · spending and loan payments`
+    : `Spending and loan payments of ${fmt(Math.round(typicalMonthly), c)} a month (${baselineLabel(basis.baselineMonths)})`;
 
   // Board C — liquidity stacked bar totals (presentation of existing values).
   const liqMix = { liquid: 0, short: 0, long: 0 };
@@ -146,7 +152,7 @@ export default function NetWorth() {
 
   return (
     <div className="ui-pilot">
-      <PageHead title={t('networth')} action={{ label: '+ Add Asset', entity: 'asset', onClick: openAdd }} />
+      <PageHead title={t('networth')} action={{ label: 'Add asset', icon: true, entity: 'asset', onClick: openAdd }} />
 
       {/* Board D3 desktop — the waterfall hero and the four ratios sit side by
           side (1fr · 340px); the balance sheet follows below. Mobile stacks. */}
@@ -160,27 +166,28 @@ export default function NetWorth() {
         const gross = ta;                                       // assets
         const libPct = gross > 0 ? Math.min(100, (tl / gross) * 100) : 0;
         const nwPct  = gross > 0 ? Math.max(0, Math.min(100, (nw / gross) * 100)) : 0;
-        const barRow = (barWidth: string, barStyle: CSSProperties, alignEnd: boolean, label: ReactNode) => (
-          <div className="flex flex-col sm:flex-row sm:items-center gap-1 sm:gap-2">
-            <div className={`w-full sm:w-auto sm:flex-[0_0_56%] flex ${alignEnd ? 'justify-end' : ''}`}>
-              <div className="h-[15px] rounded-[5px] chart-grow" style={{ width: barWidth, ...barStyle }} />
-            </div>
-            <span className="text-[12px] text-ink-mid sm:whitespace-nowrap">{label}</span>
-          </div>
-        );
         return (
           <div className="card-raised p-5 mb-4 overflow-hidden" data-testid="networth-hero">
             <span className="absolute left-0 top-3.5 bottom-3.5 w-[3px] rounded-full" style={{ background: 'hsl(var(--denim))' }} />
             <div className="mono-label mb-1">Net worth · today</div>
             <Money amount={nw} currency={c} maxChars={12}
-              className={`num text-[30px] font-bold leading-tight ${nw >= 0 ? 'text-ink' : 'text-terra'}`} />
-            <div className="flex flex-col gap-2.5 sm:gap-1.5 mt-3">
-              {barRow('100%', { background: 'hsl(var(--sage))', boxShadow: 'var(--neu-sm)' }, false,
-                <>Assets <span className="text-ink-dim">(what you own)</span> <b className="num text-ink-mid">{fmt(gross, c)}</b></>)}
-              {barRow(`${libPct}%`, { background: 'var(--sunken)', boxShadow: 'var(--neu-inset), inset 0 0 0 1px hsl(var(--line2))' }, true,
-                <>− Liabilities <span className="text-ink-dim">(what you owe)</span> <b className="num text-ink-mid">{fmt(tl, c)}</b></>)}
-              {barRow(`${nwPct}%`, { background: 'hsl(var(--denim))', boxShadow: 'var(--neu-sm)' }, false,
-                <>= Net worth <b className="num text-ink-mid">{fmtNet(nw, c)}</b></>)}
+              className={`num text-display font-bold leading-tight ${nw >= 0 ? 'text-ink' : 'text-terra'}`} />
+            {/* v10.148.0 (Android UX audit #1) — ONE stacked bar: everything you own, split into what you owe (debt
+                colour, at its true length, at least 6px) and what is yours. Three separate bars put each label under the
+                wrong bar on a phone (the net-worth bar read as the liabilities one). The headline already says net worth. */}
+            <div className="mt-3">
+              <div className="flex h-[15px] rounded-[5px] overflow-hidden" style={{ background: 'var(--sunken)', boxShadow: 'var(--neu-inset)' }}
+                role="img" aria-label={`Everything you own, ${fmt(gross, c)}: ${fmt(tl, c)} owed, the rest yours`} data-testid="networth-bar">
+                <div className="chart-grow h-full" style={{ width: `${nwPct}%`, background: 'hsl(var(--denim))' }} />
+                {tl > 0 && <div className="h-full" style={{ width: `max(6px, ${libPct}%)`, background: 'color-mix(in srgb, hsl(var(--terra)) 75%, transparent)' }} />}
+              </div>
+              <div className="flex flex-wrap gap-x-4 gap-y-1 mt-2 text-meta text-ink-mid">
+                <span>What you own <b className="num text-ink-mid">{fmt(gross, c)}</b></span>
+                <span className="inline-flex items-center gap-1.5"><i aria-hidden className="inline-block w-2 h-2 rounded-full" style={{ background: 'color-mix(in srgb, hsl(var(--terra)) 75%, transparent)' }} />
+                  What you owe <b className="num text-ink-mid">{fmt(tl, c)}</b></span>
+                <span className="inline-flex items-center gap-1.5"><i aria-hidden className="inline-block w-2 h-2 rounded-full" style={{ background: 'hsl(var(--denim))' }} />
+                  Yours</span>
+              </div>
             </div>
           </div>
         );
@@ -190,7 +197,7 @@ export default function NetWorth() {
       {ta > 0 && (
         <div className="tile !rounded-r3 p-4 mb-4">
           <div className="mono-label mb-2">Liquidity mix</div>
-          <div className="flex h-3.5 rounded-lg overflow-hidden" style={{ background: 'var(--sunken)', boxShadow: 'var(--neu-inset)' }} aria-hidden>
+          <div className="flex h-3.5 rounded-r3 overflow-hidden" style={{ background: 'var(--sunken)', boxShadow: 'var(--neu-inset)' }} aria-hidden>
             <div className="chart-grow" style={{ width: pct(liqMix.liquid), background: 'hsl(var(--sage))' }} />
             <div className="chart-grow" style={{ width: pct(liqMix.short), background: 'hsl(var(--denim))', animationDelay: '60ms' }} />
             <div className="chart-grow" style={{ width: pct(liqMix.long), background: 'var(--fore)', animationDelay: '120ms' }} />
@@ -214,44 +221,51 @@ export default function NetWorth() {
           // ratio" and "Savings Ratio" are analyst vocabulary; a household app
           // should say what it means. Thresholds are unchanged.
           {
-            label: 'Liquid assets',
-            value: fmtNet(Math.round(la), c),
-            sub: dues <= 0 ? 'Cash and savings you could use today'
-              : la >= dues
-                ? `${fmt(Math.round(la - dues), c)} free after ${fmt(Math.round(dues), c)} card dues`
-                : `${fmt(Math.round(dues - la), c)} short of ${fmt(Math.round(dues), c)} card dues`,
-            good: la >= typicalMonthly * 6,
-            warn: la >= typicalMonthly * 3,
+            label: METRIC.cashAvailable.label,
+            value: fmtNet(Math.round(cash.everyday), c),
+            sub: dues <= 0 ? 'Everyday cash you could use today'
+              : cash.everyday >= dues
+                ? `${fmt(Math.round(cash.free), c)} free after ${fmt(Math.round(dues), c)} card dues`
+                : `${fmt(Math.round(dues - cash.everyday), c)} short of ${fmt(Math.round(dues), c)} card dues`,
+            good: cash.toneBase >= typicalMonthly * 6,
+            warn: cash.toneBase >= typicalMonthly * 3,
           },
+          // v10.155.0 (F1) — beside Cash available, only when there is some. Counted in net worth and Months covered.
+          ...(cash.setAside > 0 ? [{
+            label: METRIC.setAside.label,
+            value: fmtNet(Math.round(cash.setAside), c),
+            sub: 'Counted in your net worth and months covered, not in what you can spend',
+            good: false, warn: false, muted: true,
+          }] : []),
           {
-            label: 'How long it would last',
+            label: METRIC.monthsCovered.label,
             value: `${monthsOfCover.toFixed(1)} months`,
             sub: coverBasisLabel,
             good: monthsOfCover >= 6,
             warn: monthsOfCover >= 3,
           },
           {
-            label: 'What you owe vs own',
-            value: `${debtToAsset.toFixed(1)}%`,
-            sub: 'Share of what you own that is borrowed',
+            label: METRIC.debtToAssets.label,
+            value: pctWhole(debtToAsset),
+            sub: dues > 0 ? `Card bills due ${fmt(Math.round(dues), c)} · paid in full each month, not counted` : METRIC.debtToAssets.definition,
             good: debtToAsset < 30,
             warn: debtToAsset < 50,
           },
           {
-            label: 'Kept this month',
-            value: pctLabel(savingsRatio, 1),
-            sub: savingsRatio == null ? 'No income recorded this month' : 'Share of this month’s income kept',
+            label: METRIC.savingsRate.label,
+            value: pctWhole(savingsRatio),
+            sub: savingsRatio == null ? 'No income recorded this month' : SAVINGS_RATE_BASIS,
             good: savingsRatio != null && savingsRatio >= 20,
             warn: savingsRatio != null && savingsRatio >= 10,
             muted: savingsRatio == null,
           },
         ].map((r: { label: string; value: string; sub: string; good: boolean; warn: boolean; muted?: boolean }) => (
           <div key={r.label} className="card-raised p-4 min-w-0">
-            <div className={`num text-xl font-semibold mb-0.5 ${r.muted ? 'text-ink-dim' : r.good ? 'text-sage' : r.warn ? 'text-honey' : 'text-terra'}`}>
+            <div className={`num text-title font-semibold mb-0.5 ${r.muted ? 'text-ink-dim' : r.good ? 'text-sage' : r.warn ? 'text-honey' : 'text-terra'}`}>
               {r.value}
             </div>
-            <div className="text-[0.78rem] font-semibold text-ink mb-0.5">{r.label}</div>
-            <div className="text-[12px] leading-snug text-ink-dim">{r.sub}</div>
+            <div className="text-small font-semibold text-ink mb-0.5">{r.label}</div>
+            <div className="text-meta leading-snug text-ink-dim">{r.sub}</div>
           </div>
         ))}
       </div>
@@ -271,12 +285,12 @@ export default function NetWorth() {
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mt-4">
         {/* Assets column */}
         <div>
-          <h2 className="display-italic text-2xl text-ink mb-0.5">Assets</h2>
+          <h2 className="display-italic text-headline text-ink mb-0.5">Assets</h2>
           {/* v10.59.0 (owner) — the plain-English meaning under each balance-sheet word. */}
-          <p className="text-[0.8rem] text-ink-dim mb-3">What you own: cash, savings, investments and property</p>
+          <p className="text-small text-ink-dim mb-3">What you own: cash, savings, investments and property</p>
           {liveRows.length === 0 ? (
             <Panel>
-              <EmptyState icon="🏠" title="No assets added yet"
+              <EmptyState icon={<Home size={22} />} title="No assets added yet"
                 message="Add what you own outside your accounts (property, gold, investments) and it counts toward your net worth."
                 action={{ label: 'Add an asset', onClick: openAdd }} />
             </Panel>
@@ -302,11 +316,26 @@ export default function NetWorth() {
                             <div className="flex items-center gap-2.5 min-w-0">
                               <span>{KIND_ICON[acc.kind] ?? '💵'}</span>
                               <div className="min-w-0">
-                                <div className="text-[0.84rem] font-semibold text-ink truncate">{acc.name}</div>
-                                <div className="text-[12px] text-ink-dim">{liq.label}</div>
+                                <div className="text-body font-semibold text-ink truncate">{acc.name}</div>
+                                <div className="text-meta text-ink-dim">{liq.label}</div>
                               </div>
                             </div>
-                            <Money amount={row.value} currency={c} maxChars={11} className="font-semibold text-sage text-[0.9rem] flex-shrink-0" />
+                            <Money amount={row.value} currency={c} maxChars={11} className="font-semibold text-sage text-lead flex-shrink-0" />
+                          </div>
+                        );
+                      }
+                      // v10.134.0 (Q6): Owed to you — the others' unpaid shares of splits you paid in full.
+                      if (row.source === 'split') {
+                        return (
+                          <div key={row.id} className="tile px-4 py-3 flex items-center justify-between gap-2" data-testid="owed-to-you">
+                            <div className="flex items-center gap-2.5 min-w-0">
+                              <span aria-hidden>⇄</span>
+                              <div className="min-w-0">
+                                <div className="text-body font-semibold text-ink truncate">{row.name}</div>
+                                <div className="text-meta text-ink-dim">Shares of splits you paid; not money you can spend yet</div>
+                              </div>
+                            </div>
+                            <Money amount={row.value} currency={c} maxChars={11} className="font-semibold text-sage text-lead flex-shrink-0" />
                           </div>
                         );
                       }
@@ -317,8 +346,8 @@ export default function NetWorth() {
                           <div className="flex items-center gap-2.5 min-w-0">
                             <span>{meta.icon}</span>
                             <div className="min-w-0">
-                              <div className="text-[0.84rem] font-semibold text-ink truncate">{a.name}</div>
-                              {a.note && <div className="text-[12px] text-ink-dim truncate">{a.note}</div>}
+                              <div className="text-body font-semibold text-ink truncate">{a.name}</div>
+                              {a.note && <div className="text-meta text-ink-dim truncate">{a.note}</div>}
                               {/* 16 Oct 2026 — the stale chip sits under the name, not beside the amount:
                                   with the value date in it, it no longer fits next to the figure and the
                                   row actions on a phone, and the amount ended up under the edit button. */}
@@ -330,7 +359,7 @@ export default function NetWorth() {
                                 return (
                                   <button type="button" onClick={() => openEdit(a)} title={hint} aria-label={`${a.name}: ${hint}`}
                                     data-testid="asset-stale-chip"
-                                    className="mt-1 text-[11.5px] font-medium px-2 py-0.5 rounded-r2 whitespace-nowrap"
+                                    className="mt-1 text-meta font-medium px-2 py-0.5 rounded-r2 whitespace-nowrap"
                                     style={{ border: '1px dashed color-mix(in srgb, hsl(var(--honey)) 55%, transparent)', color: 'var(--warn-text)' }}>
                                     {since ? `${since} · Update` : 'Update?'}
                                   </button>
@@ -340,14 +369,14 @@ export default function NetWorth() {
                           </div>
                           <div className="flex items-center gap-2.5 flex-shrink-0">
                             <div className="text-right">
-                              <Money amount={row.value} currency={c} maxChars={11} className="font-semibold text-sage text-[0.9rem]" />
+                              <Money amount={row.value} currency={c} maxChars={11} className="font-semibold text-sage text-lead" />
                             </div>
                             <div className="flex gap-1">
                               <button className="row-action" aria-label={`Edit ${a.name}`} title="Edit" onClick={() => openEdit(a)}>
-                                <Pencil size={14} strokeWidth={1.6} />
+                                <Pencil size={14} />
                               </button>
                               <button className="row-action danger" aria-label={`Delete ${a.name}`} title="Delete" onClick={() => del(a.id)}>
-                                <Trash2 size={14} strokeWidth={1.6} />
+                                <Trash2 size={14} />
                               </button>
                             </div>
                           </div>
@@ -357,9 +386,9 @@ export default function NetWorth() {
                   </div>
                 );
               })}
-              <div className="bg-sage/8 border border-sage/20 rounded-lg px-4 py-3 flex justify-between items-center min-w-0 gap-2">
-                <span className="font-semibold text-sage">Total Assets</span>
-                <Money amount={ta} currency={c} maxChars={12} className="font-semibold text-sage text-lg" />
+              <div className="bg-sage/10 border border-sage/15 rounded-r3 px-4 py-3 flex justify-between items-center min-w-0 gap-2">
+                <span className="font-semibold text-sage">Total assets</span>
+                <Money amount={ta} currency={c} maxChars={12} className="font-semibold text-sage text-title" />
               </div>
             </div>
           )}
@@ -367,15 +396,15 @@ export default function NetWorth() {
 
         {/* Liabilities column */}
         <div>
-          <h2 className="display-italic text-2xl text-ink mb-0.5">Liabilities</h2>
-          <p className="text-[0.8rem] text-ink-dim mb-3">What you owe: loans, card balances and money borrowed</p>
+          <h2 className="display-italic text-headline text-ink mb-0.5">Liabilities</h2>
+          <p className="text-small text-ink-dim mb-3">What you owe: loans, card balances and money borrowed</p>
           {/* W6 (audit FE-UIC-06): the list is the projection's own liability rows (cards, loans,
               any other debt), so it adds up to the total below. It used to list `debts` only, said
               there were no debts while a card owed money, and never added up to Total Liabilities. */}
           {liabilityList.length === 0 ? (
             <Panel>
               <div className="px-6 py-10 text-center">
-                <p className="text-ink-mid text-sm">Nothing owed. Loans are added in Debts; cards live in Accounts.</p>
+                <p className="text-ink-mid text-body">Nothing owed. Loans are added in Debts; cards live in Accounts.</p>
               </div>
             </Panel>
           ) : (
@@ -387,19 +416,19 @@ export default function NetWorth() {
                     <div className="flex items-center gap-2.5 min-w-0">
                       <span>{icon}</span>
                       <div className="min-w-0">
-                        <div className="text-[0.84rem] font-semibold text-ink truncate">{r.name}</div>
-                        <div className="text-[12px] text-ink-dim">{sub}</div>
+                        <div className="text-body font-semibold text-ink truncate">{r.name}</div>
+                        <div className="text-meta text-ink-dim">{sub}</div>
                       </div>
                     </div>
                     <div className="text-right min-w-0">
-                      <Money amount={r.value} currency={c} maxChars={11} className="font-semibold text-terra text-[0.9rem]" />
+                      <Money amount={r.value} currency={c} maxChars={11} className="font-semibold text-ink text-lead" />
                     </div>
                   </div>
                 );
               })}
-              <div className="bg-terra/8 border border-terra/20 rounded-lg px-4 py-3 flex justify-between items-center min-w-0 gap-2">
-                <span className="font-semibold text-terra">Total Liabilities</span>
-                <Money amount={tl} currency={c} maxChars={12} className="font-semibold text-terra text-lg" />
+              <div className="bg-ink/10 border border-line rounded-r3 px-4 py-3 flex justify-between items-center min-w-0 gap-2">
+                <span className="font-semibold text-ink">Total liabilities</span>
+                <Money amount={tl} currency={c} maxChars={12} className="font-semibold text-ink text-title" />
               </div>
             </div>
           )}
@@ -423,7 +452,7 @@ function NetWorthHistory({ snapshots, currency }: { snapshots: NetWorthSnapshot[
         {history.ready
           ? <NetWorthHistoryChart data={history.points} currency={currency} />
           : (
-            <p className="px-4 py-6 text-sm text-ink-mid">
+            <p className="px-4 py-6 text-body text-ink-mid">
               {first
                 ? `Recording started ${monthLabel(first.month)}. The chart appears once a second month is recorded.`
                 : 'Your Net Worth is recorded the first time the household opens Vyact each month. The chart appears once two months are recorded.'}

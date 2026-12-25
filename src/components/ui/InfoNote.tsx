@@ -14,7 +14,7 @@ export default function InfoNote({ line, children, label = 'How this is worked o
   const [open, setOpen] = useState(false);
   const id = useId();
   return (
-    <div className={`text-xs text-ink-dim ${className}`}>
+    <div className={`text-meta text-ink-dim ${className}`}>
       <div className="flex items-center gap-1">
         <p className="min-w-0 leading-relaxed">{line}</p>
         <button
@@ -26,7 +26,7 @@ export default function InfoNote({ line, children, label = 'How this is worked o
           onClick={() => setOpen(o => !o)}
           className="min-w-[44px] min-h-[44px] -my-3 flex items-center justify-center rounded-full text-ink-dim hover:text-coral transition-colors flex-shrink-0"
         >
-          <Info size={15} aria-hidden />
+          <Info size={16} aria-hidden />
         </button>
       </div>
       {open && <div id={id} className="leading-relaxed text-ink-mid mt-1 space-y-1">{children}</div>}

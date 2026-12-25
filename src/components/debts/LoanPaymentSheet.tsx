@@ -13,8 +13,9 @@ import SegmentedControl from '../ui/SegmentedControl';
 import { Field, Select, Input } from '../ui/Input';
 import { AmountField } from '../ui/NumericKeypad';
 import { parseAmount } from '../../lib/amountInput';
+import { preferredAccount } from '../../lib/accounts';
 import { useStore } from '../../store';
-import { fmt, today, uid } from '../../lib/format';
+import { fmt, formatDate, today, uid } from '../../lib/format';
 import { CURRENCIES } from '../../constants';
 import { LoanPaymentRefused, loanErrorMessage, type LoanPaymentKind, type PrepaymentChoice } from '../../lib/loanSchedule';
 import type { Debt, LoanDue } from '../../types';
@@ -45,9 +46,9 @@ export default function LoanPaymentSheet({ debt, open, onClose }: Props) {
     if (!open || !debt) return;
     setDue(null); setKind('emi'); setDate(today()); setChoice('reduce_tenure'); setBankInterest(''); setBankPrincipal('');
     setOperationId(uid());
-    setFundingId(debt.fundingAccountId && funding.some(a => a.id === debt.fundingAccountId)
-      ? debt.fundingAccountId
-      : (funding.find(a => a.isDefault) ?? funding.find(a => a.kind === 'bank') ?? funding[0])?.id ?? '');
+    // The loan's own paying account (chosen by a person) is honoured; otherwise an automatic pick that skips money set
+    // aside (F1, D7).
+    setFundingId(preferredAccount(funding, funding.find(a => a.id === debt.fundingAccountId))?.id ?? '');
     let live = true;
     loanDue(debt.id).then(d => {
       if (!live) return;
@@ -99,7 +100,7 @@ export default function LoanPaymentSheet({ debt, open, onClose }: Props) {
   const symbol = CURRENCIES[currency]?.symbol ?? '';
   const footer = (
     <button type="button" onClick={save} disabled={saving || !due || due.paidOff}
-      className="btn-primary w-full h-[50px] text-[15.5px] rounded-r3 disabled:opacity-60">
+      className="btn-primary w-full h-[50px] text-lead rounded-r3 disabled:opacity-60">
       {saving ? 'Saving…' : kind === 'payoff' ? 'Pay off the loan' : kind === 'prepayment' ? 'Record prepayment' : 'Record payment'}
     </button>
   );
@@ -107,9 +108,9 @@ export default function LoanPaymentSheet({ debt, open, onClose }: Props) {
   return (
     <HalfSheet open={open} onClose={onClose} title={debt ? `Pay ${debt.name}` : 'Pay loan'} footer={footer}>
       {!due ? (
-        <p className="text-sm text-ink-dim py-6 text-center">Working out what's due…</p>
+        <p className="text-body text-ink-dim py-6 text-center">Working out what's due…</p>
       ) : due.paidOff ? (
-        <p className="text-sm text-ink-mid py-6 text-center">This loan is paid off.</p>
+        <p className="text-body text-ink-mid py-6 text-center">This loan is paid off.</p>
       ) : (
         <div className="space-y-4">
           <SegmentedControl label="Payment" value={kind} onChange={pickKind}
@@ -120,9 +121,9 @@ export default function LoanPaymentSheet({ debt, open, onClose }: Props) {
               { value: 'bank_override', label: 'Bank figures' },
             ]} />
 
-          <p className="text-[0.78rem] text-ink-mid leading-snug" data-testid="loan-pay-explainer">
+          <p className="text-small text-ink-mid leading-snug" data-testid="loan-pay-explainer">
             {kind === 'emi' && (due.started
-              ? <>EMI #{due.instalmentNo} has {money(due.remaining)} left{due.dueDate ? ` (due ${due.dueDate})` : ''}. Paying less keeps it open.</>
+              ? <>EMI #{due.instalmentNo} has {money(due.remaining)} left{due.dueDate ? ` (due ${formatDate(due.dueDate)})` : ''}. Paying less keeps it open.</>
               : <>EMI #{due.instalmentNo}{due.dueDate ? ` due ${due.dueDate}` : ''}: {money(due.due)} — {money(due.interest)} interest, {money(Math.max(0, Math.round((due.due - due.interest) * 100) / 100))} off the loan. Paying less keeps it open.</>)}
             {kind === 'prepayment' && (due.started
               ? <>Finish EMI #{due.instalmentNo} first ({money(due.remaining)} left), then prepay.</>
@@ -135,10 +136,10 @@ export default function LoanPaymentSheet({ debt, open, onClose }: Props) {
             <div className="grid grid-cols-2 gap-3">
               <Field label="Interest"><Input type="number" min="0" step="0.01" value={bankInterest} onChange={e => setBankInterest(e.target.value)} /></Field>
               <Field label="Principal"><Input type="number" min="0" step="0.01" value={bankPrincipal} onChange={e => setBankPrincipal(e.target.value)} /></Field>
-              <div className="col-span-2 text-[0.78rem] text-ink-mid">Total {money(bankTotal)}</div>
+              <div className="col-span-2 text-small text-ink-mid">Total {money(bankTotal)}</div>
             </div>
           ) : kind === 'payoff' ? (
-            <div className="num text-[28px] font-bold text-ink text-center py-1" data-testid="loan-payoff-amount">{money(due.payoff)}</div>
+            <div className="num text-display font-bold text-ink text-center py-1" data-testid="loan-payoff-amount">{money(due.payoff)}</div>
           ) : (
             <AmountField value={amount} currencySymbol={symbol} onChange={setAmount} />
           )}

@@ -1,4 +1,5 @@
 import { useEffect } from 'react';
+import { setLessonCurrency } from './lib/lessonCurrency';
 import { MotionConfig } from 'framer-motion';
 import { Routes, Route, Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { useStore } from './store';
@@ -7,6 +8,7 @@ import { onStorageEvent } from './lib/storageEvents';
 import { isOnboardingEnabled } from './config/features';
 import { shouldOnboard, migrateExistingHousehold } from './lib/onboardingState';
 import Layout from './components/layout/Layout';
+import RouteTransition from './components/layout/RouteTransition';
 import ToastHost from './components/ui/ToastHost';
 import ConfirmHost from './components/ui/ConfirmHostLazy';
 import DeferredFlush from './components/layout/DeferredFlush';
@@ -33,6 +35,10 @@ const Transactions = React.lazy(() => import('./pages/Transactions'));
 const Reports      = React.lazy(() => import('./pages/Reports'));
 const Recurring    = React.lazy(() => import('./pages/Recurring'));
 const Chat         = React.lazy(() => import('./pages/Chat'));
+// v10.144.1 — staff only (admin_roles): Pip's eval against the real model.
+const StaffPipEval = React.lazy(() => import('./pages/StaffPipEval'));
+// v10.152.0 — staff only: where Pip makes people work hardest (friction signals, codes only).
+const StaffPipLearning = React.lazy(() => import('./pages/StaffPipLearning'));
 const Onboarding   = React.lazy(() => import('./pages/Onboarding'));
 const NudgeBanner  = React.lazy(() => import('./components/onboarding/NudgeBanner'));
 const Households   = React.lazy(() => import('./pages/Households'));
@@ -118,10 +124,13 @@ function AppShell() {
   const subscribeRealtime = useStore(s => s.subscribeRealtime);
   const refreshHouseholds = useStore(s => s.refreshHouseholds);
   const runRecurring = useStore(s => s.runRecurringEngine);
+
   const location = useLocation();
   const profile = useStore(s => s.profile);
   const transactions = useStore(s => s.transactions);
   useTheme();
+  // v10.149.0 — lessons speak the household's currency (and leave out the India-only ones elsewhere). Idempotent.
+  setLessonCurrency(profile.baseCurrency);
 
   // v10.56.0 (B3) — each app route names itself; "/" keeps the landing page's own title.
   useEffect(() => {
@@ -277,7 +286,12 @@ function AppShell() {
 
   return (
     <Layout>
-      <Suspense fallback={<PageSkeleton shape={shapeForPath(location.pathname)} />}>
+      {/* v10.154.1 — a page's code arriving is not the household loading: say so only while it is. */}
+      <Suspense fallback={<PageSkeleton shape={shapeForPath(location.pathname)} message={loading ? 'Loading your household…' : 'Opening…'} />}>
+        {/* v10.154.3 — the page transition sits INSIDE the Suspense boundary: keyed by path around it, it remounted
+            the boundary on every navigation, so the skeleton flashed while a page's code loaded. Here React Router's
+            transition keeps the old page up until the new one can render, and the new one animates in whole. */}
+        <RouteTransition>
         <Routes>
           <Route path="/dashboard"    element={<Dashboard />} />
           <Route path="/transactions" element={<Transactions />} />
@@ -285,6 +299,8 @@ function AppShell() {
           <Route path="/recurring"    element={<Recurring />} />
           <Route path="/planner"      element={<Navigate to="/insights?tab=for-you" replace />} />
           <Route path="/chat"         element={<Chat />} />
+          <Route path="/staff/pip-eval" element={<StaffPipEval />} />
+          <Route path="/staff/pip-learning" element={<StaffPipLearning />} />
           <Route path="/households"   element={<Households />} />
           <Route path="/budgets"      element={<Budgets />} />
           <Route path="/splits"       element={<Splits />} />
@@ -302,6 +318,7 @@ function AppShell() {
           {import.meta.env.MODE !== 'production' && E2EErrorTest && <Route path="/__e2e_error" element={<E2EErrorTest />} />}
           <Route path="*"             element={<Navigate to="/dashboard" replace />} />
         </Routes>
+        </RouteTransition>
       </Suspense>
     </Layout>
   );
@@ -312,7 +329,7 @@ function LoadingFallback() {
   return (
     <div className="flex items-center justify-center min-h-screen">
       <div className="text-center">
-        <div className="display-italic text-3xl text-coral mb-2">Vyact</div>
+        <div className="display-italic text-display text-coral mb-2">Vyact</div>
         <div className="mono-label">Loading…</div>
       </div>
     </div>

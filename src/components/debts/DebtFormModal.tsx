@@ -10,21 +10,27 @@
 // is a simple "owed to me" entry: who, and how much.
 //
 // v10.28.0 — rendered as the /debts/new and /debts/:id/edit pages.
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import FormPage from '../ui/FormPage';
-import Button from '../ui/Button';
+import FormFooter from '../ui/FormFooter';
+import DateField from '../ui/DateField';
+import { focusFirstInvalid } from '../../lib/formErrors';
+import { CURRENCIES } from '../../constants';
+import { formatDate } from '../../lib/format';
 import SegmentedControl from '../ui/SegmentedControl';
 import EstimatedTag from '../ui/EstimatedTag';
 import FormSection from '../ui/FormSection';
 import { Input, Select, Field, FieldRow } from '../ui/Input';
 import { useStore } from '../../store';
-import { uid, fmt, today } from '../../lib/format';
+import { uid, fmt } from '../../lib/format';
 import { DEBT_TYPES } from '../../constants';
-import { loanEmi, loanOutstanding, loanAccountOf, nextInstalmentDate, LoanPaymentRefused, loanErrorMessage } from '../../lib/loanSchedule';
+import { loanEmi, loanOutstanding, loanAccountOf, LoanPaymentRefused, loanErrorMessage } from '../../lib/loanSchedule';
+import { buildDebt, blankDebtInput, type DebtFormInput, type DebtField } from '../../lib/debtBuild';
 import type { Debt } from '../../types';
 import type { LoanSeed } from '../../lib/askVyactResponses';
 import { askSheet } from '../../lib/confirmSheet';
 import { deleteLoanRequest } from '../../lib/confirmCopy';
+import { parseAmount, parseRate } from '../../lib/amountInput';
 
 interface Props {
   open?: boolean;
@@ -47,44 +53,12 @@ function loanTypeFor(name: string): string | undefined {
     : undefined;
 }
 
-interface FormState {
-  direction: 'owed_by_me' | 'owed_to_me';
-  counterpartyName: string;
-  type: string;
-  name: string;
-  lender: string;
-  account: string;
-  principal: string;
-  outstanding: string;
-  interestRate: string;
-  rateFrom: string;
-  emi: string;
-  tenureMonths: string;
-  firstEmiDate: string;
-  nextEmiDate: string;
-  /** W4g — the server records each EMI on its date, from this account. */
-  autoRecord: boolean;
-  fundingAccountId: string;
-}
+type FormState = DebtFormInput;
 
 /** Loan types: everything but cards, which are accounts now (D30). */
 const LOAN_TYPES = Object.entries(DEBT_TYPES).filter(([k]) => k !== 'credit_card');
 
-const blank = (): FormState => ({
-  direction: 'owed_by_me', counterpartyName: '', type: 'personal_loan', name: '', lender: '', account: '',
-  principal: '', outstanding: '', interestRate: '', rateFrom: '', emi: '', tenureMonths: '', firstEmiDate: '', nextEmiDate: '',
-  autoRecord: false, fundingAccountId: '',
-});
-
-/** Instalments between the first EMI and the next one (the next is unpaid). */
-function instalmentsBetween(first: string, next: string): number {
-  if (!first || !next || next <= first) return 0;
-  const anchor = Number(first.slice(8, 10));
-  let date = first;
-  let n = 0;
-  while (date < next && n < 600) { date = nextInstalmentDate(date, anchor); n++; }
-  return n;
-}
+const blank = blankDebtInput;
 
 export default function DebtFormModal(props: Props) {
   const profile      = useStore(s => s.profile);
@@ -103,6 +77,18 @@ export default function DebtFormModal(props: Props) {
 
   const [form, setForm]     = useState<FormState>(blank());
   const [saving, setSaving] = useState(false);
+  // v10.148.0 (design audit H3) — the one error, under its field, after Save.
+  const [error, setError]   = useState<{ field?: DebtField; message: string } | null>(null);
+  const errorFor = (field: DebtField) => (error?.field === field ? error.message : undefined);
+  /** Set fields; an edit clears the error that sat under them. */
+  const patch = (p: Partial<FormState>) => { setError(null); setForm(f => ({ ...f, ...p })); };
+  // v10.148.0 (design audit M3) — the monthly payment is CALCULATED from amount, rate and tenure, and follows
+  // them until the person types their own (a bank letter's figure).
+  const emiTyped = useRef(false);
+  const symbol = CURRENCIES[currency]?.symbol ?? '';
+  const isInr = currency.toUpperCase() === 'INR';
+  const payWord = isInr ? 'EMI' : 'Monthly payment';
+  const payWordLower = isInr ? 'EMI' : 'payment';
 
   // Once the loan has its account, the outstanding is the ledger's — never typed over.
   const ledgerOwned = !!initial && !!loanAccountOf(initial, accounts);
@@ -147,75 +133,45 @@ export default function DebtFormModal(props: Props) {
 
   const isLoan = form.direction === 'owed_by_me';
   const payFrom = useMemo(() => accounts.filter(a => (a.kind === 'bank' || a.kind === 'cash') && !a.isArchived), [accounts]);
-  const rateChanged = !!initial && isLoan && Number(form.interestRate) !== initial.interestRate && form.interestRate !== '';
+  const rateChanged = !!initial && isLoan && parseRate(form.interestRate) !== initial.interestRate && form.interestRate !== '';
   const suggested = useMemo(() => {
-    const p = Number(form.principal), r = Number(form.interestRate), n = parseInt(form.tenureMonths, 10);
+    const p = parseAmount(form.principal), r = parseRate(form.interestRate), n = parseInt(form.tenureMonths, 10);
     return p > 0 && r >= 0 && n > 0 ? loanEmi(p, r, n, currency) : null;
   }, [form.principal, form.interestRate, form.tenureMonths, currency]);
+  // An edit opens on the loan's own figure; a new loan follows the calculation until typed over.
+  useEffect(() => { if (initial?.minimumPayment) emiTyped.current = true; }, [initial?.id, initial?.minimumPayment]);
+  useEffect(() => {
+    if (suggested != null && !emiTyped.current) setForm(f => (f.emi === String(suggested) ? f : { ...f, emi: String(suggested) }));
+  }, [suggested]);
+
+  // M3/M4 — the live summary sentence, as the schedule form has.
+  const summary = useMemo(() => {
+    if (!isLoan) return null;
+    const amount = parseAmount(form.principal), rate = parseRate(form.interestRate), months = parseInt(form.tenureMonths, 10), pay = parseAmount(form.emi);
+    if (!(amount > 0)) return null;
+    const parts = [fmt(amount, currency)];
+    if (months > 0) parts.push(`over ${months} months`);
+    if (rate > 0) parts.push(`at ${rate}% a year`);
+    let s = parts.join(' ');
+    if (pay > 0) s += ` — ${fmt(pay, currency)} a month`;
+    const first = form.nextEmiDate || form.firstEmiDate;
+    if (first) s += `, next on ${formatDate(first, profile.dateFormat)}`;
+    return `${s}.`;
+  }, [isLoan, form.principal, form.interestRate, form.tenureMonths, form.emi, form.nextEmiDate, form.firstEmiDate, profile.dateFormat, currency]);
 
   async function save() {
-    if (!form.name.trim()) { toast('Name is required', 'error'); return; }
+    // v10.141.0 — built and checked in lib/debtBuild.ts, the one place Pip's confirm card builds a debt too.
+    const built = buildDebt(form, { initial, ledgerOwned, currency, newId: uid });
+    if (!built.ok) {
+      // v10.148.0 (H3) — under the field, focus on it; a toast only when there is no field to point to.
+      if (built.field) { setError({ field: built.field, message: built.error }); focusFirstInvalid(); }
+      else toast(built.error, 'error');
+      return;
+    }
     setSaving(true);
     try {
-      if (!isLoan) {
-        const owed = parseFloat(form.outstanding);
-        if (!(owed >= 0)) { toast('Enter how much is owed', 'error'); return; }
-        await upsertDebt({
-          ...(initial ?? {}), id: initial?.id ?? uid(), direction: 'owed_to_me', type: initial?.type ?? 'family',
-          name: form.name.trim(), counterpartyName: form.counterpartyName.trim() || undefined,
-          principal: initial?.principal ?? owed, currentBalance: owed, interestRate: 0, minimumPayment: 0, currency,
-        });
-        toast(initial ? 'Updated' : 'Added', 'success');
-        onClose();
-        return;
-      }
-      const rate = parseFloat(form.interestRate);
-      const emi = parseFloat(form.emi);
-      const tenure = parseInt(form.tenureMonths, 10);
-      const principal = parseFloat(form.principal);
-      const outstanding = ledgerOwned ? initial!.currentBalance : parseFloat(form.outstanding || form.principal);
-      if (!(outstanding >= 0)) { toast('Enter what is still owed', 'error'); return; }
-      if (!(rate >= 0 && rate < 100)) { toast('Enter the interest rate (% a year)', 'error'); return; }
-      if (!(emi > 0)) { toast('Enter the EMI (use the suggested one, or your bank letter)', 'error'); return; }
-      if (form.autoRecord && !form.fundingAccountId) { toast('Choose the account the EMI is paid from', 'error'); return; }
-      if (form.autoRecord && !(form.nextEmiDate || form.firstEmiDate)) { toast('Add the next EMI date so Vyact knows when to record it', 'error'); return; }
-      const next = form.nextEmiDate || form.firstEmiDate || undefined;
-      const first = form.firstEmiDate || next;
-
-      // A rate change applies from a date: the history keeps every instalment's own rate.
-      let rateHistory = initial?.rateHistory ?? [];
-      if (rateChanged) {
-        const from = form.rateFrom || next || today();
-        const base = rateHistory.length ? rateHistory : [{ from: initial!.firstEmiDate ?? '1900-01-01', rate: initial!.interestRate }];
-        rateHistory = [...base.filter(c => c.from < from), { from, rate }];
-      }
-
-      await upsertDebt({
-        // A patch over the loan as it was opened: what the server keeps (instalments paid, paid off)
-        // rides through, and the version guards against a payment made meanwhile.
-        ...(initial ?? {}),
-        id: initial?.id ?? uid(),
-        direction: 'owed_by_me',
-        counterpartyName: undefined,
-        type: form.type,
-        name: form.name.trim(),
-        lender: form.lender.trim() || undefined,
-        account: form.account.trim() || undefined,
-        principal: principal > 0 ? principal : outstanding,
-        currentBalance: outstanding,
-        interestRate: rate,
-        rateHistory,
-        minimumPayment: emi,
-        tenureMonths: tenure > 0 ? tenure : undefined,
-        firstEmiDate: first,
-        dueDate: next,
-        instalmentsPaid: initial ? initial.instalmentsPaid : instalmentsBetween(first ?? '', next ?? ''),
-        termsConfirmed: true,
-        autoRecord: form.autoRecord,
-        fundingAccountId: form.fundingAccountId || undefined,
-        currency,   // W3b: one currency per household
-      });
-      toast(initial ? 'Loan updated' : 'Loan added', 'success');
+      await upsertDebt(built.debt);
+      toast(!isLoan ? (initial ? 'Updated' : 'Added') : initial ? 'Loan updated' : 'Loan added', 'success');
       onClose();
     } catch (e) {
       toast(e instanceof LoanPaymentRefused ? loanErrorMessage(e.code, e.figure, money) : `Save failed: ${(e as Error).message}`, 'error');
@@ -245,70 +201,70 @@ export default function DebtFormModal(props: Props) {
     }
   }
 
+  // v10.148.0 (design audit H2/M5) — the shared footer, one verb per object.
   const footer = (
-    <div className="flex items-center justify-between gap-2">
-      {initial ? (
-        <button type="button" onClick={del} className="ui-action text-terra hover:underline min-h-[44px]">Delete</button>
-      ) : <span />}
-      <div className="flex gap-2">
-        <Button variant="ghost" onClick={onClose}>Cancel</Button>
-        <Button onClick={save} disabled={saving}>{saving ? 'Saving…' : initial ? 'Update' : 'Add'}</Button>
-      </div>
-    </div>
+    <FormFooter
+      onCancel={onClose}
+      saving={saving}
+      primary={{ label: initial ? 'Save changes' : isLoan ? 'Add loan' : 'Add money owed', onClick: () => void save() }}
+      destructive={initial ? { label: 'Delete', onClick: () => void del() } : undefined}
+    />
   );
 
+  // v10.148.0 (design audit M3) — the title covers both things the page adds.
+  const title = initial ? (isLoan ? 'Edit loan' : 'Edit money owed') : 'Add a loan or money owed';
+
   return (
-    <FormPage open={open} title={initial ? (isLoan ? 'Edit Loan' : 'Edit') : 'Add Loan'} onClose={onClose} footer={footer} helpTopicId="debt" className="ui-pilot">
+    <FormPage open={open} title={title} onClose={onClose} footer={footer} helpTopicId="debt" className="ui-pilot">
       {!initial && (
         <SegmentedControl label="This is" value={form.direction}
-          onChange={direction => setForm(f => ({ ...f, direction }))}
+          onChange={direction => patch({ direction })}
           options={[{ value: 'owed_by_me', label: 'A loan I repay' }, { value: 'owed_to_me', label: 'Money owed to me' }]} />
       )}
 
       {!isLoan ? (
         <>
-          <Field label="What for">
-            <Input autoFocus value={form.name} onChange={e => setForm(f => ({ ...f, name: e.target.value }))} placeholder="e.g. Lent for the car repair" />
+          <Field label="What for" error={errorFor('name')}>
+            <Input autoFocus value={form.name} onChange={e => patch({ name: e.target.value })} placeholder="e.g. Lent for the car repair" />
           </Field>
           <FieldRow>
-            <Field label="Who owes it"><Input value={form.counterpartyName} onChange={e => setForm(f => ({ ...f, counterpartyName: e.target.value }))} placeholder="Name" /></Field>
-            <Field label="Amount owed"><Input type="number" min="0" step="0.01" value={form.outstanding} onChange={e => setForm(f => ({ ...f, outstanding: e.target.value }))} /></Field>
+            <Field label="Who owes it"><Input value={form.counterpartyName} onChange={e => patch({ counterpartyName: e.target.value })} placeholder="Name" /></Field>
+            <Field label={`Amount owed (${symbol})`} error={errorFor('outstanding')}><Input type="number" min="0" step="0.01" value={form.outstanding} onChange={e => patch({ outstanding: e.target.value })} /></Field>
           </FieldRow>
         </>
       ) : (
         <>
           {initial?.termsConfirmed === false && (
-            <div className="well p-3 mb-3 text-[0.78rem] text-ink-mid flex items-start gap-2">
+            <div className="well p-3 mb-3 text-small text-ink-mid flex items-start gap-2">
               <EstimatedTag confidence="estimated" />
               <span>These terms were worked out from what this loan recorded. Check them against your loan letter and save to confirm.</span>
             </div>
           )}
-          {/* Aurora 4.0 FL1 — thirteen fields in three short groups: The loan · Repayment · Paying it. */}
+          {/* v10.148.0 (design audit M3) — the order a loan letter reads in: name → amount → rate → tenure →
+              the calculated monthly payment → dates; the lender and its number last, both optional. */}
+          {summary && <p className="text-body text-ink mb-3 leading-snug" data-testid="loan-summary" aria-live="polite">{summary}</p>}
           <FormSection title="The loan">
           <FieldRow>
+            <Field label="Name" error={errorFor('name')}><Input autoFocus value={form.name} onChange={e => patch({ name: e.target.value })} placeholder="e.g. Car loan" /></Field>
             <Field label="Type">
-              <Select value={form.type} onChange={e => setForm(f => ({ ...f, type: e.target.value }))}>
+              <Select value={form.type} onChange={e => patch({ type: e.target.value })}>
                 {LOAN_TYPES.map(([k, v]) => <option key={k} value={k}>{v.icon} {v.label}</option>)}
               </Select>
             </Field>
-            <Field label="Lender" hint="optional"><Input value={form.lender} onChange={e => setForm(f => ({ ...f, lender: e.target.value }))} placeholder="Bank name" /></Field>
           </FieldRow>
-          <p className="text-[12px] text-ink-dim -mt-1 mb-3">A credit card is an account — add it in Accounts.</p>
+          <p className="text-meta text-ink-dim -mt-1 mb-3">A credit card is an account — add it in Accounts.</p>
 
           <FieldRow>
-            <Field label="Name"><Input autoFocus value={form.name} onChange={e => setForm(f => ({ ...f, name: e.target.value }))} placeholder="e.g. Car loan" /></Field>
-            <Field label="Account" hint="optional"><Input value={form.account} onChange={e => setForm(f => ({ ...f, account: e.target.value }))} placeholder="••••1234" /></Field>
-          </FieldRow>
-
-          <FieldRow>
-            <Field label="Sanctioned amount"><Input type="number" min="0" step="0.01" value={form.principal} onChange={e => setForm(f => ({ ...f, principal: e.target.value }))} /></Field>
+            <Field label={`Loan amount (${symbol})`} error={ledgerOwned ? undefined : errorFor('outstanding')}>
+              <Input type="number" min="0" step="0.01" value={form.principal} onChange={e => patch({ principal: e.target.value })} />
+            </Field>
             {ledgerOwned ? (
               <Field label="Outstanding" hint="from your payments">
                 <div className="num text-ink py-2" data-testid="loan-outstanding">{money(ledgerOutstanding)}</div>
               </Field>
             ) : (
-              <Field label="Still owed" hint="defaults to the sanctioned amount">
-                <Input type="number" min="0" step="0.01" value={form.outstanding} onChange={e => setForm(f => ({ ...f, outstanding: e.target.value }))} />
+              <Field label={`Still owed (${symbol})`} hint="leave empty if it's the loan amount">
+                <Input type="number" min="0" step="0.01" value={form.outstanding} onChange={e => patch({ outstanding: e.target.value })} />
               </Field>
             )}
           </FieldRow>
@@ -316,49 +272,53 @@ export default function DebtFormModal(props: Props) {
 
           <FormSection title="Repayment">
           <FieldRow>
-            <Field label="Interest rate" hint="% a year"><Input type="number" min="0" step="0.01" value={form.interestRate} onChange={e => setForm(f => ({ ...f, interestRate: e.target.value }))} /></Field>
-            <Field label="Tenure" hint="months"><Input type="number" min="1" value={form.tenureMonths} onChange={e => setForm(f => ({ ...f, tenureMonths: e.target.value }))} placeholder="60" /></Field>
+            <Field label="Interest rate" hint="% a year" error={errorFor('interestRate')}><Input type="number" min="0" step="0.01" value={form.interestRate} onChange={e => patch({ interestRate: e.target.value })} /></Field>
+            <Field label="Tenure" hint="in months"><Input type="number" min="1" value={form.tenureMonths} onChange={e => patch({ tenureMonths: e.target.value })} /></Field>
           </FieldRow>
           {rateChanged && (
-            <Field label="New rate applies from" hint="the instalments from this date">
-              <Input type="date" value={form.rateFrom || form.nextEmiDate} onChange={e => setForm(f => ({ ...f, rateFrom: e.target.value }))} />
-            </Field>
+            <DateField className="mb-3.5" showLabel label="New rate applies from" hint="the instalments from this date"
+              value={form.rateFrom || form.nextEmiDate} onChange={v => patch({ rateFrom: v })} />
           )}
 
-          <Field label="EMI" hint={suggested == null ? 'From your loan letter.'
-            : Number(form.emi) === suggested ? 'The standard EMI for these terms.'
-            : <>The standard EMI for these terms is {money(suggested)}.{' '}
+          <Field label={`${payWord} (${symbol})`} error={errorFor('emi')} hint={suggested == null ? 'From your loan letter — or fill in the amount, rate and tenure to calculate it.'
+            : parseAmount(form.emi) === suggested ? 'Calculated from the amount, rate and tenure. Change it if your letter differs.'
+            : <>Calculated from these terms: {money(suggested)}.{' '}
                 <button type="button" className="font-medium underline underline-offset-2 min-h-[44px] align-middle"
                   style={{ color: 'var(--accent-text)' }}
-                  onClick={() => setForm(f => ({ ...f, emi: String(suggested) }))}>Use {money(suggested)}</button></>}>
-            <Input type="number" min="0" step="0.01" value={form.emi} onChange={e => setForm(f => ({ ...f, emi: e.target.value }))} />
+                  onClick={() => { emiTyped.current = false; patch({ emi: String(suggested) }); }}>Use {money(suggested)}</button></>}>
+            <Input type="number" min="0" step="0.01" value={form.emi} onChange={e => { emiTyped.current = true; patch({ emi: e.target.value }); }} />
           </Field>
 
           <FieldRow>
-            <Field label="First EMI date"><Input type="date" value={form.firstEmiDate} onChange={e => setForm(f => ({ ...f, firstEmiDate: e.target.value }))} /></Field>
-            <Field label="Next EMI date" hint={initial ? 'moves on with each EMI' : 'the next one to pay'}>
-              <Input type="date" value={form.nextEmiDate} disabled={!!initial && ledgerOwned}
-                onChange={e => setForm(f => ({ ...f, nextEmiDate: e.target.value }))} />
-            </Field>
+            <DateField className="mb-3.5" showLabel label={`First ${payWordLower} date`} value={form.firstEmiDate}
+              onChange={v => patch({ firstEmiDate: v })} />
+            <DateField className="mb-3.5" showLabel label={`Next ${payWordLower} date`} value={form.nextEmiDate}
+              hint={initial ? `moves on with each ${payWordLower}` : 'the next one to pay'} error={errorFor('nextEmiDate')}
+              disabled={!!initial && ledgerOwned} onChange={v => patch({ nextEmiDate: v })} />
+          </FieldRow>
+
+          <FieldRow>
+            <Field label="Lender" hint="optional"><Input value={form.lender} onChange={e => patch({ lender: e.target.value })} placeholder="Bank or lender's name" /></Field>
+            <Field label="Loan account number" hint="optional"><Input value={form.account} onChange={e => patch({ account: e.target.value })} placeholder="last 4 digits" /></Field>
           </FieldRow>
           </FormSection>
 
           <FormSection title="Paying it">
           {/* W4g (D19) — the server records the EMI on its date (interest + principal, split by it). */}
           <div className="flex items-center gap-2.5 py-2.5">
-            <span className="font-display font-semibold text-[13px] text-ink">Record each EMI automatically</span>
-            <span className="text-[12px] text-ink-dim">{form.autoRecord ? 'on its date' : 'you pay it here'}</span>
-            <button type="button" role="switch" aria-checked={form.autoRecord} aria-label="Record each EMI automatically"
-              onClick={() => setForm(f => ({ ...f, autoRecord: !f.autoRecord }))}
-              className="ml-auto relative w-[44px] h-[26px] rounded-pill border-none cursor-pointer flex-shrink-0"
+            <span className="font-display font-semibold text-small text-ink">Record each {payWordLower} automatically</span>
+            <span className="text-meta text-ink-dim">{form.autoRecord ? 'on its date' : 'you pay it here'}</span>
+            <button type="button" role="switch" aria-checked={form.autoRecord} aria-label={`Record each ${payWordLower} automatically`}
+              onClick={() => patch({ autoRecord: !form.autoRecord })}
+              className="ml-auto relative w-[44px] h-[26px] rounded-full border-none cursor-pointer flex-shrink-0"
               style={{ background: form.autoRecord ? 'color-mix(in srgb, hsl(var(--sage)) 40%, var(--sunken))' : 'var(--sunken)', boxShadow: 'var(--neu-inset)' }}>
               <i aria-hidden className="absolute top-[3px] w-5 h-5 rounded-full transition-[left] duration-150"
                 style={{ left: form.autoRecord ? 21 : 3, background: form.autoRecord ? 'hsl(var(--sage))' : 'var(--ff-ink-3)', boxShadow: '0 1px 3px rgba(0,0,0,.3)' }} />
             </button>
           </div>
           {form.autoRecord && (
-            <Field label="Paid from">
-              <Select value={form.fundingAccountId} onChange={e => setForm(f => ({ ...f, fundingAccountId: e.target.value }))} required>
+            <Field label="Paid from" error={errorFor('fundingAccountId')}>
+              <Select value={form.fundingAccountId} onChange={e => patch({ fundingAccountId: e.target.value })} required>
                 <option value="">Choose account</option>
                 {payFrom.map(a => <option key={a.id} value={a.id}>{a.name}</option>)}
               </Select>

@@ -174,3 +174,28 @@ export function defaultMemberIdFor(members: readonly Member[], sessionUserId: st
 export function undoableNewTxn(initial: Transaction | null, type: TxnType, category: string): boolean {
   return !initial && (type === 'expense' || type === 'income') && category !== 'loan_emi';
 }
+
+/**
+ * v10.147.0 (UX audit D) — every missing required field at once, each with its own message, for the form to show
+ * under the field (the save path used to stop at the first one and show it as a corner toast). The same rules as
+ * buildTxn's field checks; buildTxn stays the authority for everything else.
+ */
+export type TxnField = 'amount' | 'category' | 'account' | 'destination';
+export function txnFieldErrors(form: TxnFormInput): Partial<Record<TxnField, string>> {
+  const isTransfer = form.type === 'transfer';
+  const isInvestment = form.type === 'investment';
+  const isWithdraw = isInvestment && form.direction === 'withdrew';
+  const accountRequired = ACCOUNT_REQUIRED_TYPES.includes(form.type as (typeof ACCOUNT_REQUIRED_TYPES)[number]);
+  const out: Partial<Record<TxnField, string>> = {};
+  const amount = parseAmount(form.amount);
+  if (isNaN(amount) || amount <= 0) out.amount = 'Enter an amount above 0';
+  if (!isTransfer && !isInvestment && !form.category) out.category = 'Choose a category for this entry';
+  const source = isWithdraw ? form.paymentMethodTo : form.paymentMethod;
+  if (accountRequired && !source) out.account = isWithdraw ? 'Choose the investment' : 'Choose the account it came from or went to';
+  if (isTransfer || isInvestment) {
+    const dest = isWithdraw ? form.paymentMethod : form.paymentMethodTo;
+    if (!dest) out.destination = isTransfer ? 'Choose where the money went' : 'Choose the investment';
+    else if (source && dest === source) out.destination = 'Choose a different account from the one it left';
+  }
+  return out;
+}

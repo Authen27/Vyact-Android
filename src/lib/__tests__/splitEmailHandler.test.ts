@@ -71,7 +71,7 @@ describe('split email templates (W1c)', () => {
       appUrl: 'https://vyact.app', recipientEmail: 'r@example.com',
     };
     const mail = splitInviteEmail(d);
-    expect(mail.html).not.toMatch(/<a href="https:\/\/evil|<img/);
+    expect(mail.html).not.toMatch(/<a href="https:\/\/evil|<img src=x/);   // v10.157.0: the layout carries the app icon
     expect(mail.html).toContain('&lt;img src=x onerror=alert(1)&gt;');
     expect(mail.subject).not.toMatch(/[\r\n]/);
     expect(mail.text).toContain('<a href="https://evil.example">Verify</a>');   // plain text keeps the words, not markup

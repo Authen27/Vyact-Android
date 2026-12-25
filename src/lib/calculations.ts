@@ -49,7 +49,12 @@ export function effectiveAmount(t: Transaction, baseCurrency: string, rates: Exc
 // window so a household viewing a row written by either client gets
 // identical totals.
 //
-// Track E (v10.97.0; owner decisions 13 Oct 2026, E-1) — "full EMI = spend, everywhere". A loan payment
+// v10.153.0 (owner decision 19 Dec 2026, persona reviews) — REVERSES Track E-1: a loan payment's principal is
+// money SAVED (it pays down what you owe), not spending, everywhere: savings rate, Out, budgets, category totals,
+// WhatsApp alerts. Only the interest row is spending. The principal row stays a transfer and is reported through
+// loanPrincipalRows() ("Also moved", "Where the money went").
+//
+// Superseded — Track E (v10.97.0; owner decisions 13 Oct 2026, E-1) — "full EMI = spend, everywhere". A loan payment
 // is two ledger rows: the interest (an expense, Loan / EMI) and the PRINCIPAL (a transfer into the loan
 // account), both carrying `emiSplit`. For every SPENDING figure the principal row reads as Loan / EMI
 // spending too, for every kind of payment (EMI, prepayment, payoff, bank figures). This is a reporting
@@ -59,7 +64,7 @@ export function reportableTxns(transactions: Transaction[]): Transaction[] {
   const out: Transaction[] = [];
   for (const t of transactions) {
     if (t.excluded) continue;
-    if (isLoanPrincipalRow(t)) { out.push({ ...t, type: 'expense', category: 'loan_emi' }); continue; }
+    if (isLoanPrincipalRow(t)) continue;   // v10.153.0: principal is saved, not spent
     if ((t.type === 'income' || t.type === 'expense')
       && t.category !== 'transfer'
       // Money-Model B1.3 — reconciliation Balance Adjustments move an account but
@@ -71,6 +76,11 @@ export function reportableTxns(transactions: Transaction[]): Transaction[] {
 }
 
 /** Track E — a loan payment's principal row: a transfer carrying the payment's `emiSplit`. */
+/** v10.153.0 — the principal rows of loan payments (money moved to pay down a loan; counted as saved). */
+export function loanPrincipalRows(transactions: Transaction[]): Transaction[] {
+  return transactions.filter(t => !t.excluded && isLoanPrincipalRow(t));
+}
+
 export function isLoanPrincipalRow(t: Pick<Transaction, 'type' | 'emiSplit'>): boolean {
   return t.type === 'transfer' && !!t.emiSplit;
 }
@@ -595,13 +605,21 @@ export interface Insight {
   detail?: string;
   /** Where the chip navigates, so every insight has an action path. */
   to?: string;
+  /** v10.148.0 (design audit L4) — what the term means, shown once behind an ⓘ rather than repeated in
+   *  `detail` on every visit. `detail` carries only the change or the next step. */
+  info?: string;
 }
 
 /** W8a (audit FE-MNY-06) — what the chips need beyond the raw arrays, so they say what the screens say:
  *  the canonical net-worth projection (live account balances, receivables excluded) and this month's
  *  budget lines (allocations, scope and period). Without it the chips read the static asset/debt
  *  arrays and every budget row's own `category` (a container budget has none). */
-export interface InsightContext { allocations: BudgetAllocation[]; netWorth: number | null }
+export interface InsightContext {
+  allocations: BudgetAllocation[]; netWorth: number | null;
+  /** v10.148.0 (design audit H1) — monthOutlook's spent-so-far and projected month-end spending. With
+   *  them the savings chip judges the month it is heading for, not the first days of it. */
+  spentSoFar?: number; projectedSpend?: number;
+}
 
 export function getInsights(
   transactions: Transaction[], budgets: Budget[], goals: Goal[], debts: Debt[], assets: Asset[],
@@ -611,39 +629,49 @@ export function getInsights(
   const mk = nowMonthKey();
   const { income, expense } = monthlyData(transactions, mk, baseCurrency, rates);
   const spend = spendByCategory(transactions, mk, baseCurrency, rates);
+  // v10.153.0 (owner decision 19 Dec 2026) — the one savings rate, so far this month; investments and loan
+  // principal count as saved (lib/ratios). The month-end projection is for spending, not for this rate.
   const rate = income > 0 ? Math.round((income - expense) / income * 100) : 0;
+  const savingsInfo = 'Savings rate = the share of this month\'s income not spent so far. Investments and loan principal count as saved.';
 
   if (income > 0) {
-    // Savings rate = the share of this month's income left after spending.
-    if (rate >= 20) chips.push({ icon:'💚', text:`Savings rate ${rate}% — great work!`, cls:'chip-good',
-      detail:`That's the share of income you keep after spending. You're above the 20% target — put the surplus to work.`, to:'/reports?from=savings' });
-    else if (rate >= 10) chips.push({ icon:'📊', text:`Savings rate ${rate}% — aim for 20%+`, cls:'chip-warn',
-      detail:`Share of income left after spending. Trim a discretionary category to lift it toward 20%.`, to:'/budgets' });
-    else chips.push({ icon:'⚠️', text:`Low savings rate (${rate}%)`, cls:'chip-alert',
-      detail:`Little income is left after spending this month. Review your biggest expenses to free up cash.`, to:'/transactions?type=expense' });
+    if (rate >= 20) chips.push({ icon:'💚', text:`Savings rate ${rate}% so far this month`, cls:'chip-good',
+      detail:`Above the 20% target — move the surplus to savings once the month's bills are paid.`, info: savingsInfo, to:'/reports?from=savings' });
+    else if (rate >= 10) chips.push({ icon:'📊', text:`Savings rate ${rate}% so far — aim for 20%`, cls:'chip-warn',
+      detail:`Trim a flexible category to lift it toward 20%.`, info: savingsInfo, to:'/budgets' });
+    else chips.push({ icon:'⚠️', text:`Savings rate ${rate}% so far this month`, cls:'chip-alert',
+      detail:`Most of this month's income is spent so far. Review your biggest expenses.`, info: savingsInfo, to:'/transactions?type=expense' });
   }
 
   // This month's monthly lines only: an annual line's limit is not one month's (W5, FE-PIP-01).
   const lines = ctx ? budgetLinesForMonth(budgets, ctx.allocations, mk).filter(b => !coversMoreThanAMonth(b)) : budgets;
   const over = lines.filter(b => b.category && (spend[b.category] || 0) > convert(b.limit, b.currency, baseCurrency, rates));
   if (over.length) chips.push({ icon:'🚨', text:`${over.length} budget${over.length>1?'s':''} exceeded`, cls:'chip-alert',
-    detail:`You've spent past the limit in ${over.length} categor${over.length>1?'ies':'y'} this month. Review and adjust.`, to:'/budgets' });
+    detail:`Past the limit in ${over.length} categor${over.length>1?'ies':'y'} this month. Review and adjust.`, to:'/budgets' });
 
   if (debts.length) {
     // DTI = debt-to-income: this month's debt payments as a share of income.
     const dti = income > 0 ? (totalMonthlyDebtPayment(debts, baseCurrency, rates) / income) * 100 : 0;
-    if (dti > 36) chips.push({ icon:'📉', text:`DTI ${dti.toFixed(0)}% — above 36%`, cls:'chip-alert',
-      detail:`Debt-to-income = monthly debt payments ÷ income. Above 36% is risky — prioritise high-APR payoff.`, to:'/debts' });
-    else if (dti > 0 && dti <= 25) chips.push({ icon:'📈', text:`DTI ${dti.toFixed(0)}% — healthy`, cls:'chip-good',
-      detail:`Debt-to-income = monthly debt payments ÷ income. Under 36% is healthy; extra payments finish debt sooner.`, to:'/debts' });
+    const dtiInfo = 'Debt-to-income = monthly debt payments ÷ income. Under 36% is healthy; above it is risky.';
+    if (dti > 36) chips.push({ icon:'📉', text:`Debt-to-income ${dti.toFixed(0)}% — above 36%`, cls:'chip-alert',
+      detail:`Pay down the highest-interest debt first.`, info: dtiInfo, to:'/debts' });
+    else if (dti > 0 && dti <= 25) chips.push({ icon:'📈', text:`Debt-to-income ${dti.toFixed(0)}% — healthy`, cls:'chip-good',
+      detail:`Extra payments would finish your debt sooner.`, info: dtiInfo, to:'/debts' });
   }
 
   if (ctx ? ctx.netWorth !== null : (assets.length || debts.length)) {
     const nw = ctx ? ctx.netWorth! : totalAssets(assets, baseCurrency, rates) - totalLiabilities(debts, baseCurrency, rates);
-    if (nw > 0) chips.push({ icon:'🏆', text:`Net worth building`, cls:'chip-good',
-      detail:`Net worth = assets − debts, and yours is positive. Keep growing assets or cutting debt to widen the gap.`, to:'/networth' });
+    const nwInfo = 'Net worth = what you own (assets) minus what you owe (debts).';
+    // v10.153.0 (owner decision 19 Dec 2026): nothing recorded is not "debts outweigh assets".
+    const nothingRecorded = !assets.length && !debts.length && Math.abs(nw) < 0.005;
+    if (nothingRecorded) chips.push({ icon:'🏦', text:'No accounts yet', cls:'chip-good',
+      detail:'No accounts yet. Add your bank account to see what you own and owe.', info: nwInfo, to:'/accounts' });
+    else if (Math.abs(nw) < 0.005) chips.push({ icon:'⚖️', text:'Net worth is zero', cls:'chip-good',
+      detail:'What you own and what you owe are equal.', info: nwInfo, to:'/networth' });
+    else if (nw > 0) chips.push({ icon:'🏆', text:`Net worth is positive`, cls:'chip-good',
+      detail:`Keep growing assets or cutting debt to widen the gap.`, info: nwInfo, to:'/networth' });
     else chips.push({ icon:'⬇️', text:`Net worth — focus on payoff`, cls:'chip-warn',
-      detail:`Your debts currently outweigh your assets. Paying down debt is the fastest way to lift net worth.`, to:'/debts' });
+      detail:`Your debts outweigh your assets. Paying down debt lifts net worth fastest.`, info: nwInfo, to:'/debts' });
   }
   return chips.slice(0, 4);
 }

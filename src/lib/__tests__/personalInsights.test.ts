@@ -68,7 +68,8 @@ describe('Merged personal Insights', () => {
 
   it('excludes withdrawals and private investment rows from the contribution rate', () => {
     const result = evaluateRecommendations(base({ transactions: [income, transaction({ type: 'investment', assetId: 'fund', accountId: undefined, toAccountId: 'bank', category: '', amount: 500 }), transaction({ id: 'private-buy', type: 'investment', assetId: 'fund', amount: 500, category: '', excluded: true })] }), 50);
-    expect(result.find(rec => rec.id === 'investments.low_rate')?.title).toBe('You invest 0% of monthly income');
+    // v10.148.0 (Android UX audit #15) — no contribution is said plainly, not as "0% of income".
+    expect(result.find(rec => rec.id === 'investments.low_rate')?.title).toBe('No investments this month');
   });
 
   it('uses active schedules rather than summing already-posted recurring entries as a monthly cost', () => {
@@ -91,10 +92,12 @@ describe('Merged personal Insights', () => {
   });
 
   it('marks projections and unconfirmed inputs, including highlight cards', () => {
-    const review = buildPersonalInsights(base({ transactions: [income, transaction({ confidence: 'estimated' })] }));
+    // v10.153.0: a month-end projection needs a day-to-day rate, here from last month's spending.
+    const review = buildPersonalInsights(base({ transactions: [income, transaction({ confidence: 'estimated' }),
+      transaction({ id: 'last-month', date: '2026-08-12', amount: 120, confidence: 'estimated' })] }));
     expect(review.items.every(item => item.estimated)).toBe(true);
     expect(review.highlights.every(item => item.estimated)).toBe(true);
-    expect(review.watch.some(item => item.forecast && item.basis.some(text => text.includes('elapsed calendar days')))).toBe(true);
+    expect(review.watch.some(item => item.forecast && item.basis.some(text => text.includes('daily rate')))).toBe(true);
   });
 
   it('omits tax, goals and Pulse and ignores future/excluded spending without mutating inputs', () => {

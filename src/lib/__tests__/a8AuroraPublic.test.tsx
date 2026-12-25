@@ -27,7 +27,7 @@ describe('A8 · landing', () => {
 
   it('A8-LP2-001 · the coral Pip band uses dark ink, never white text', () => {
     const s = read('pages/LandingView.tsx');
-    const band = s.slice(s.indexOf('Pip spotlight'), s.indexOf('Insights showcase'));
+    const band = s.slice(s.indexOf('Pip spotlight'), s.indexOf('Who it\'s for'));   // v10.148.0 — the band is followed by "Who it's for"
     expect(band).not.toMatch(/text-white|white 88%|white 65%/);
     expect(band).toMatch(/style=\{\{ color: 'var\(--accent-ink\)' \}\} data-testid="landing-pip-band"/);
     expect(read('index.css')).toMatch(/--accent-ink: {2}#2A1712;/);

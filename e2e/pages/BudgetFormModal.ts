@@ -46,10 +46,11 @@ export class BudgetFormModal {
     this.dialog = page.getByRole('main', { name: /add budget|edit budget/i });
     // The total is the AmountField hero; NumericKeypad labels it "Amount".
     this.totalInput  = this.dialog.getByLabel('Amount', { exact: true });
-    // "Create budget · ₹X allocated" when new, "Update budget" when editing.
-    this.submitButton = this.dialog.getByRole('button', { name: /^(Create budget|Update budget|Saving…)/ });
+    // v10.148.0 (design audit H2/M5) — the shared footer: "Add budget" when new, "Save changes" when
+    // editing; Cancel beside it; "Delete budget" under an edit.
+    this.submitButton = this.dialog.getByRole('button', { name: /^(Add budget|Save changes|Saving…)$/ });
     this.cancelButton = this.dialog.getByRole('button', { name: /^Cancel$/ });
-    this.deleteLink   = this.dialog.getByRole('button', { name: /^Delete$/ });
+    this.deleteLink   = this.dialog.getByRole('button', { name: /^Delete budget$/ });
   }
 
   async waitOpen()   { await this.dialog.waitFor({ state: 'visible' }); }
@@ -65,8 +66,15 @@ export class BudgetFormModal {
     return this.dialog.getByRole('button', { name: label, exact: true });
   }
 
+  /** v10.148.0 (M2) — the form shows six categories first; open the rest. */
+  async showAllCategories() {
+    const more = this.dialog.getByRole('button', { name: /^Show all \d+ categories$/ });
+    if (await more.isVisible()) await more.click();
+  }
+
   async fill(input: NewBudgetInput) {
     if (input.period !== undefined) await this.periodChip(input.period).click();
+    if (Object.keys(input.allocations ?? {}).length) await this.showAllCategories();
     if (input.total !== undefined)  await this.totalInput.fill(String(input.total));
     for (const [label, amount] of Object.entries(input.allocations ?? {})) {
       await this.allocationFor(label).fill(String(amount));

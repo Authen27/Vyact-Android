@@ -20,6 +20,8 @@ export const APP_SEGMENTS = new Set([
   'dashboard', 'transactions', 'budgets', 'recurring', 'debts', 'accounts', 'networth', 'reports',
   'insights', 'splits', 'households', 'settings', 'help', 'chat', 'planner', 'onboarding',
   'auth', 'invite', 'privacy', 'terms', 'cookies',
+  // v10.144.1 — the staff-only Pip eval page (/staff/pip-eval; the page itself checks admin_roles).
+  'staff',
 ]);
 // W6 (audit FE-UIS-12): `/__e2e_error` (a page that always throws, for Lane A's 'test'-mode build)
 // is not routed in production, so it is a real 404 here.
@@ -57,16 +59,110 @@ export function isDemoHost(hostname, env = typeof process !== 'undefined' ? proc
   return hostname === 'demo.vyact.app' || env.VYACT_DEMO === '1';
 }
 
-export default function middleware(request) {
+// ── v10.152.0 — the landing A/B test (owner, 12 Dec 2026) ─────────────────────────────────────────────────────────────
+// "/" is landing.html (A, today's page) or landing-b.html (B, "No more 'where did all the money go?'"), picked HERE, at
+// the edge, so nothing flickers and no script is added. GrowthBook decides: feature `landing-thesis`, an experiment
+// rule 50/50 on a random first-party id (vy_aid). Its exposure goes to GA4 as `experiment_viewed` from the page's boot
+// script (vy_exp cookie), and GrowthBook reads GA4 through BigQuery.
+//   · no GROWTHBOOK_CLIENT_KEY (or the experiment not running) → everyone gets A and no cookie is set: it ships dark;
+//   · crawlers, previews and audit tools always get A (one canonical page for search), with no cookie;
+//   · ?lv=a / ?lv=b forces a page, for review (a session cookie, never counted in the experiment);
+//   · GrowthBook slow or down → A after 300 ms. The page never waits on it.
+import { GrowthBook } from '@growthbook/growthbook';
+
+export const LANDING_FEATURE = 'landing-thesis';
+export const LANDING_FILES = { a: 'landing.html', b: 'landing-b.html' };
+const BOT = /bot|crawl|spider|slurp|bingpreview|facebookexternalhit|embedly|preview|whatsapp|telegram|discord|lighthouse|headless|pagespeed|gtmetrix|curl|wget|python-requests|httpclient/i;
+
+/** A crawler, link previewer or audit tool (or no user agent at all). */
+export function isBot(ua) { return !ua || BOT.test(ua); }
+
+/** ?lv=a / ?lv=b, else null. */
+export function forcedVariant(search) {
+  const v = new URLSearchParams(search).get('lv');
+  return v === 'a' || v === 'b' ? v : null;
+}
+
+export function readCookie(header, name) {
+  const m = new RegExp(`(?:^|;\\s*)${name}=([^;]+)`).exec(header || '');
+  return m ? decodeURIComponent(m[1]) : null;
+}
+
+/**
+ * Which page GrowthBook gives this id: { variant, exposure } where exposure is "<experiment>:<variation>" when the
+ * visitor is IN the running experiment (null otherwise). `payload` (tests) defines the features locally instead of
+ * fetching them; `timeoutMs` bounds the fetch. Any failure is A.
+ * @param {{ aid: string, clientKey?: string, payload?: Record<string, unknown>, timeoutMs?: number }} args
+ * @returns {Promise<{ variant: 'a' | 'b', exposure: string | null }>}
+ */
+export async function assignLandingVariant({ aid, clientKey, payload, timeoutMs = 300 }) {
+  if (!clientKey && !payload) return { variant: 'a', exposure: null };
+  let exposure = null;
+  try {
+    const gb = new GrowthBook({
+      apiHost: 'https://cdn.growthbook.io', clientKey: clientKey || 'local', attributes: { id: aid },
+      trackingCallback: (experiment, result) => { exposure = `${experiment.key}:${result.key}`; },
+    });
+    await gb.init(payload ? { payload } : { timeout: timeoutMs });
+    const value = gb.getFeatureValue(LANDING_FEATURE, 'a');
+    gb.destroy();
+    return { variant: value === 'b' ? 'b' : 'a', exposure };
+  } catch {
+    /* fault-ok: an experiment is never worth a broken home page; GrowthBook unreachable means today's page (A) */
+    return { variant: 'a', exposure: null };
+  }
+}
+
+const cookie = (name, value, maxAge, httpOnly = false) =>
+  `${name}=${encodeURIComponent(value)}; Path=/; SameSite=Lax; Secure${maxAge ? `; Max-Age=${maxAge}` : ''}${httpOnly ? '; HttpOnly' : ''}`;
+const YEAR = 365 * 24 * 3600;
+const NINETY_DAYS = 90 * 24 * 3600;
+
+/**
+ * The landing file for this request, and the cookies to set.
+ * @param {Request} request
+ * @param {URL} url
+ * @param {Record<string, string | undefined>} [env]
+ * @param {{ payload?: Record<string, unknown> }} [options]
+ * @returns {Promise<{ file: string, cookies: string[] }>}
+ */
+export async function landingFor(request, url, env = typeof process !== 'undefined' ? process.env : {}, options = {}) {
+  const forced = forcedVariant(url.search);
+  if (forced) return { file: LANDING_FILES[forced], cookies: [cookie('vy_lv', forced)] };
+  if (isBot(request.headers.get('user-agent'))) return { file: LANDING_FILES.a, cookies: [] };
+  const clientKey = env.GROWTHBOOK_CLIENT_KEY;
+  if (!clientKey && !options.payload) return { file: LANDING_FILES.a, cookies: [] };
+  const header = request.headers.get('cookie');
+  const known = readCookie(header, 'vy_aid');
+  const aid = known || crypto.randomUUID();
+  const { variant, exposure } = await assignLandingVariant({ aid, clientKey, payload: options.payload });
+  const cookies = [cookie('vy_lv', variant, NINETY_DAYS)];
+  if (!known) cookies.push(cookie('vy_aid', aid, YEAR, true));
+  if (exposure) cookies.push(cookie('vy_exp', exposure, NINETY_DAYS));
+  return { file: LANDING_FILES[variant], cookies };
+}
+
+/** SEO (Dec 2026): the legal pages are served from copies of the app shell with their own title and description
+ *  (scripts/prerender-landing.mjs writes dist/legal-<page>.html). */
+export const LEGAL_FILES = { '/privacy': 'legal-privacy.html', '/terms': 'legal-terms.html', '/cookies': 'legal-cookies.html' };
+
+export default async function middleware(request) {
   const url = new URL(request.url);
+  if (LEGAL_FILES[url.pathname] && !isDemoHost(url.hostname)) {
+    const target = new URL(`/${LEGAL_FILES[url.pathname]}${url.search}`, url.origin);
+    return new Response(null, { headers: { 'x-middleware-rewrite': target.toString() } });
+  }
   if (isDemoHost(url.hostname) && (url.pathname === '/' || url.pathname === '')) {
     return Response.redirect(new URL(`/dashboard${url.search}`, url.origin).toString(), 302);
   }
   const route = routeFor(url.pathname);
   if (route === 'landing') {
     // Keep ?ref= and other query parameters: the page's script reads them like any app route.
-    const target = new URL(`/landing.html${url.search}`, url.origin);
-    return new Response(null, { headers: { 'x-middleware-rewrite': target.toString() } });
+    const { file, cookies } = await landingFor(request, url);
+    const target = new URL(`/${file}${url.search}`, url.origin);
+    const headers = new Headers({ 'x-middleware-rewrite': target.toString() });
+    for (const c of cookies) headers.append('set-cookie', c);
+    return new Response(null, { headers });
   }
   if (route === 'next') return new Response(null, { headers: { 'x-middleware-next': '1' } });
   return new Response(NOT_FOUND, {

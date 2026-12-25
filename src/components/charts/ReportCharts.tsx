@@ -55,10 +55,10 @@ export function IncomeExpenseArea({ data, currency }: ChartProps) {
             </linearGradient>
           </defs>
           <CartesianGrid strokeDasharray="2 3" stroke={hsl('line')} />
-          <XAxis dataKey="label" stroke={hsl('ink-dim')} tick={{ fontSize: 10 }} />
+          <XAxis dataKey="label" stroke={hsl('ink-dim')} tick={{ fontSize: 11 }} />
           <YAxis
             stroke={hsl('ink-dim')}
-            tick={{ fontSize: 10 }}
+            tick={{ fontSize: 11 }}
             tickFormatter={(value: number) => fmtShort(value, currency)}
             width={50}
           />
@@ -86,7 +86,7 @@ function NetTooltip({ active, payload, currency }: {
   const saved = p.net >= 0;
   const flat = p.income === 0 && p.expense === 0;
   return (
-    <div className="rounded-md border border-line bg-bg2 px-3 py-2 shadow-2 text-[0.74rem]">
+    <div className="rounded-r2 border border-line bg-bg2 px-3 py-2 shadow-2 text-meta">
       <div className="font-semibold text-ink mb-0.5">{p.label}</div>
       {flat ? (
         <div className="text-ink-dim">No activity</div>
@@ -95,7 +95,7 @@ function NetTooltip({ active, payload, currency }: {
           <div className={saved ? 'text-sage' : 'text-terra'}>
             {saved ? 'Surplus' : 'Shortfall'} {fmt(Math.abs(p.net), currency)}
           </div>
-          <div className="text-ink-dim font-mono text-[0.62rem] mt-0.5">
+          <div className="text-ink-dim font-mono text-caption mt-0.5">
             +{fmtShort(p.income, currency)} in · −{fmtShort(p.expense, currency)} out
           </div>
         </>
@@ -110,7 +110,7 @@ function NetTooltip({ active, payload, currency }: {
 export function NetBarChart({ data, currency }: ChartProps) {
   return (
     <div>
-      <div className="flex items-center gap-3.5 px-4 pt-3 font-mono text-[0.58rem] tracking-wider uppercase text-ink-dim">
+      <div className="flex items-center gap-3.5 px-4 pt-3 font-mono text-caption tracking-wider uppercase text-ink-dim">
         <span className="flex items-center gap-1.5"><span className="inline-block w-2.5 h-2.5 rounded-sm" style={{ background: hsl('sage') }} /> Surplus</span>
         <span className="flex items-center gap-1.5"><span className="inline-block w-2.5 h-2.5 rounded-sm" style={{ background: hsl('terra') }} /> Shortfall</span>
       </div>
@@ -118,10 +118,10 @@ export function NetBarChart({ data, currency }: ChartProps) {
         <ResponsiveContainer width="100%" height="100%">
           <BarChart data={data} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
             <CartesianGrid strokeDasharray="2 3" stroke={hsl('line')} vertical={false} />
-            <XAxis dataKey="label" stroke={hsl('ink-dim')} tick={{ fontSize: 10 }} />
+            <XAxis dataKey="label" stroke={hsl('ink-dim')} tick={{ fontSize: 11 }} />
             <YAxis
               stroke={hsl('ink-dim')}
-              tick={{ fontSize: 10 }}
+              tick={{ fontSize: 11 }}
               tickFormatter={(value: number) => fmtShortNet(value, currency)}
               width={50}
             />
@@ -141,7 +141,7 @@ export function NetBarChart({ data, currency }: ChartProps) {
 
 export function CategoryBars({ data, currency }: CategoryChartProps) {
   if (!data.length) {
-    return <div className="text-center py-9 text-ink-dim font-mono text-xs uppercase tracking-wider">No data</div>;
+    return <div className="text-center py-9 text-ink-dim font-mono text-meta uppercase tracking-wider">No data</div>;
   }
   const sorted = [...data].sort((left, right) => right.amount - left.amount).slice(0, 8);
   const max = sorted[0].amount;
@@ -152,16 +152,16 @@ export function CategoryBars({ data, currency }: CategoryChartProps) {
         const width = Math.round(entry.amount / max * 100);
         return (
           <div key={entry.catId} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2.5 px-4 py-2 border-b border-line last:border-b-0 min-w-0">
-            <div className="text-sm text-ink-mid min-w-0 [overflow-wrap:anywhere]">
+            <div className="text-body text-ink-mid min-w-0 [overflow-wrap:anywhere]">
               {category.icon} {category.label}
             </div>
             <div className="bg-bg3 h-1.5 rounded-full overflow-hidden col-span-2 row-start-2">
               <div
-                className="h-full rounded-full chart-grow transition-[width] duration-500"
+                className="h-full rounded-full chart-grow"
                 style={{ width: `${width}%`, background: category.color, animationDelay: `${i * 60}ms` }}
               />
             </div>
-            <div className="font-mono text-xs text-ink-mid text-right" title={fmt(entry.amount, currency)}>{fmtShort(entry.amount, currency)}</div>
+            <div className="num text-meta text-ink-mid text-right" title={fmt(entry.amount, currency)}>{fmtShort(entry.amount, currency)}</div>
           </div>
         );
       })}
@@ -187,7 +187,7 @@ export function BudgetActualBars({ data, currency }: { data: BudgetActualPoint[]
   ];
   return (
     <div>
-      <div className="flex flex-wrap items-center gap-x-3.5 gap-y-1 px-4 pt-3 font-mono text-[0.58rem] tracking-wider uppercase text-ink-dim">
+      <div className="flex flex-wrap items-center gap-x-3.5 gap-y-1 px-4 pt-3 font-mono text-caption tracking-wider uppercase text-ink-dim">
         {key.map(([label, colour]) => (
           <span key={label} className="flex items-center gap-1.5">
             <span className="inline-block w-2.5 h-2.5 rounded-sm" style={{ background: colour }} aria-hidden /> {label}
@@ -198,10 +198,10 @@ export function BudgetActualBars({ data, currency }: { data: BudgetActualPoint[]
       <ResponsiveContainer width="100%" height="100%">
         <BarChart data={data} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
           <CartesianGrid strokeDasharray="2 3" stroke={hsl('line')} vertical={false} />
-          <XAxis dataKey="label" stroke={hsl('ink-dim')} tick={{ fontSize: 10 }} />
+          <XAxis dataKey="label" stroke={hsl('ink-dim')} tick={{ fontSize: 11 }} />
           <YAxis
             stroke={hsl('ink-dim')}
-            tick={{ fontSize: 10 }}
+            tick={{ fontSize: 11 }}
             tickFormatter={(value: number) => fmtShort(value, currency)}
             width={50}
           />
@@ -241,10 +241,10 @@ export function NetWorthHistoryChart({ data, currency }: { data: NetWorthPoint[]
             </linearGradient>
           </defs>
           <CartesianGrid strokeDasharray="2 3" stroke={hsl('line')} />
-          <XAxis dataKey="label" stroke={hsl('ink-dim')} tick={{ fontSize: 10 }} />
+          <XAxis dataKey="label" stroke={hsl('ink-dim')} tick={{ fontSize: 11 }} />
           <YAxis
             stroke={hsl('ink-dim')}
-            tick={{ fontSize: 10 }}
+            tick={{ fontSize: 11 }}
             tickFormatter={(value: number) => fmtShortNet(value, currency)}
             width={56}
           />

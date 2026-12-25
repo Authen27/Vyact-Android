@@ -14,7 +14,7 @@ const BASE = 'https://vyact.app';
 
 /** App-only paths: SPA shells with nothing public to index. */
 export const PRIVATE_PATHS = [
-  '/api/', '/auth/', '/landing.html',
+  '/api/', '/auth/', '/invite/', '/landing.html',
   '/dashboard', '/transactions', '/budgets', '/recurring', '/debts', '/accounts', '/networth',
   '/reports', '/insights', '/splits', '/households', '/settings', '/help', '/chat', '/onboarding',
 ];
